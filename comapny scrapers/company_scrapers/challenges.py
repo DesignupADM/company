@@ -1,0 +1,177 @@
+import logging
+import re
+from urllib.parse import urlsplit
+
+from scrapy.exceptions import IgnoreRequest
+from scrapy.http import HtmlResponse
+
+logger = logging.getLogger(__name__)
+
+_COUNTRY_BLOCK_IFRAME_RE = re.compile(
+    r"<iframe\b[^>]*\bsrc\s*=\s*[\"'][^\"']*"
+    r"(?:countryblock|country-block|geoblock|geo-block)"
+    r"[^\"']*[\"']",
+    re.IGNORECASE,
+)
+_ACCESS_RESTRICTION_RE = re.compile(
+    r"<title[^>]*>\s*403\s*</title>|"
+    r"not available in your country|"
+    r"due to regulatory requirements|"
+    r"website is not available",
+    re.IGNORECASE,
+)
+
+
+class ChallengeDetected(IgnoreRequest):
+    """The downloader encountered a verification page."""
+
+
+def is_geo_block_response(response) -> bool:
+    """Detect an origin country/geo/access-restriction page."""
+    if response is None:
+        return False
+    body = getattr(response, "body", b"") or b""
+    if not isinstance(body, bytes):
+        body = str(body).encode("utf-8", errors="ignore")
+    body_text = body.decode("utf-8", errors="ignore")
+    return bool(
+        _COUNTRY_BLOCK_IFRAME_RE.search(body_text)
+        or _ACCESS_RESTRICTION_RE.search(body_text)
+    )
+
+
+def is_challenge_response(response) -> bool:
+    """Detect if a response is a Cloudflare challenge page.
+
+    Single source of truth shared by the challenge middleware and the
+    Cloudflare session middleware.
+    """
+    if response is None:
+        return False
+
+    # Check cf-mitigated header
+    if response.headers.get("cf-mitigated", b"").lower() == b"challenge":
+        return True
+
+    # Only HTML-ish responses have a title/body we can inspect safely.
+    if not isinstance(response, HtmlResponse) and not hasattr(response, "css"):
+        return False
+
+    try:
+        title = " ".join(response.css("title::text").get("").lower().split())
+    except Exception:
+        title = ""
+
+    # Check title for known challenge phrases
+    if title in {"verify you are human", "are you a robot?", "captcha challenge"}:
+        return True
+
+    body = getattr(response, "body", b"") or b""
+    if not isinstance(body, bytes):
+        body = str(body).encode("utf-8", errors="ignore")
+
+    # Origin/geo-block pages are access restrictions just like challenges;
+    # route them through the same retry/fallback flow.
+    if is_geo_block_response(response):
+        return True
+
+    # Check for "just a moment" with challenge platform
+    if title.startswith("just a moment") and b"/cdn-cgi/challenge-platform/" in body:
+        return True
+
+    # Check HTTP status codes often associated with challenges
+    if response.status in {403, 429, 503}:
+        try:
+            widgets = response.css(".g-recaptcha, .h-captcha, .cf-turnstile, iframe[src*='recaptcha']")
+            if widgets:
+                return True
+        except Exception:
+            pass
+
+    # Strong body markers only — avoid false positives from words like
+    # "verify" or "robot" appearing in ordinary page content.
+    body_lower = body.lower()
+    strong_markers = (
+        b"verify you are human",
+        b"checking your browser",
+        b"/cdn-cgi/challenge-platform/",
+        b"cf-challenge",
+    )
+    if any(marker in body_lower for marker in strong_markers):
+        return True
+
+    return False
+
+
+def is_age_verification_response(response) -> bool:
+    """Detect if a response is an age verification page.
+
+    Conservative detection: requires age-gate wording in the title or body.
+    A bare age-like form input alone is not enough (legitimate search/profile
+    forms can contain such inputs).
+    """
+    if response is None or not hasattr(response, "css"):
+        return False
+
+    try:
+        title = " ".join(response.css("title::text").get("").lower().split())
+    except Exception:
+        title = ""
+
+    body = getattr(response, "body", b"") or b""
+    if isinstance(body, bytes):
+        body_lower = body.decode("utf-8", errors="ignore").lower()
+    else:
+        body_lower = str(body).lower()
+
+    # Title-based signs
+    age_title_keywords = (
+        "age verification",
+        "verify your age",
+        "age restriction",
+        "are you 21",
+        "are you 18",
+        "21+",
+        "18+",
+    )
+    if any(keyword in title for keyword in age_title_keywords):
+        return True
+
+    # Body-based signs
+    body_age_keywords = (
+        "you must be 21",
+        "you must be 18",
+        "must be at least 21",
+        "must be at least 18",
+        "over 21",
+        "over 18",
+        "age verification",
+        "age restricted",
+        "legal drinking age",
+    )
+    if any(keyword in body_lower for keyword in body_age_keywords):
+        return True
+
+    return False
+
+
+class ChallengeMiddleware:
+    @classmethod
+    def from_crawler(cls, crawler):
+        return cls(crawler.stats)
+
+    def __init__(self, stats):
+        self.stats = stats
+
+    def process_response(self, request, response):
+        if not self.is_challenge(response):
+            return response
+
+        self.stats.inc_value("challenge/blocked")
+        host = urlsplit(request.url).hostname
+        logger.warning("Verification required on %s (HTTP %s)", host, response.status)
+        raise ChallengeDetected(f"Verification required on {host}")
+
+    @staticmethod
+    def is_challenge(response):
+        return is_challenge_response(response)

@@ -1,0 +1,74 @@
+# Intelligence Pipeline
+
+Stages for each company/domain:
+
+1. **Scrapy collection** — `comapny scrapers/company_scrapers/spiders/company.py`
+   writes HTML/HAR captures to `data/<domain>/raw/`.
+   - Per-domain session/Cloudflare handling, sticky Webshare proxy selection and
+     rotation, Browserless fallback, and HAR/TXT capture live in the scraper
+     project.
+   - `HarCaptureExtension` writes per-page `<domain>_<uid>.har/.html`; the
+     `NetworkHarExtension` writes full `network_<domain>.har/.html/.txt` using
+     the selected sticky proxy.
+   - `scripts/har_to_txt.py` converts both standard HAR logs and single-entry
+     HAR files to request-summary `.txt` files.
+2. **Infrastructure collection** — `Intelligence/runners/infra_runner.py`
+   collects public DNS records via DNS-over-HTTPS (`A`, `AAAA`, `MX`, `TXT`,
+   `_dmarc`, `NS`, `CNAME`) and TLS certificate metadata, writing
+   `raw/dns_<domain>.json` and `raw/tls_<domain>.json`.
+3. **Deterministic analysis** — `tech_stack`, `dns_infra`, `seo_content`,
+   `igaming_stack`, and `network_summary` write
+   `data/<domain>/analysis/<analyzer>.json` and `final_report.json`.
+   - L1–L3 iGaming matching remains AI-free.
+   - iGaming registry: `Promofy-Stack-Kit/stack_evidence/rules.json`
+     (269 rules / 137 providers at last update). Rules support host assets,
+     path/endpoint regexes with optional host/host_suffix/host_prefix/method
+     constraints, bundle/server-side GTM paths, redirect-chain tracking,
+     inline JS, markup, credits, studio labels and game-title hints.
+     `Promofy-Stack-Indicators.csv` is regenerated from the JSON registry via
+     `python3 Promofy-Stack-Kit/build_registry.py`.
+   - `network_summary` emits only sanitized host-level counts and failed/aborted
+     request metadata (no paths for successful requests, queries, headers, or
+     bodies).
+4. **DeepSeek summary** — `Intelligence/ai_summary.py` sends only a projected,
+   bounded digest of the derived report (no raw HTML/HAR, no noisy signal blobs)
+   to DeepSeek and writes `analysis/company_intelligence.txt` plus
+   `analysis/ai_analysis.json`.
+
+## Artifacts
+
+```text
+data/<domain>/
+  raw/       # HTML, HAR, TXT summaries, DNS/TLS JSON, items JSON
+  analysis/  # per-analyzer JSON, final_report.json, company_intelligence.txt,
+             # ai_analysis.json, history/igaming_stack/*.json
+```
+
+## Configuration
+
+Secrets are git-ignored and should be stored with mode `600`:
+
+- `comapny scrapers/.env` — `WEBSHARE_PROXY_LIST_URL`, optional
+  `WEBSHARE_STICKY_PROXIES`, `BROWSERLESS_TOKEN`, and
+  `DEEPSEEK_API_KEY` (the AI summary loader also reads the project root `.env`).
+- `comapny scrapers/.webshare_proxies.json` — cached proxy list downloaded from
+  the configured Webshare URL.
+
+Optional AI variables: `DEEPSEEK_MODEL` (default `deepseek-chat`),
+`DEEPSEEK_API_BASE` (default `https://api.deepseek.com`).
+
+If the key is missing, the pipeline still completes and records
+`status: "skipped"`, `reason: "missing_api_key"` in `ai_analysis.json`.
+
+## CLI
+
+```bash
+# Full scrape + infrastructure + analysis + DeepSeek summary
+python3 -m Intelligence.run_pipeline "Company" example.com
+
+# Re-run analysis using existing raw captures
+python3 -m Intelligence.run_pipeline "Company" example.com --no-scrapy
+
+# Optional skips
+python3 -m Intelligence.run_pipeline "Company" example.com --no-infra --no-ai
+```

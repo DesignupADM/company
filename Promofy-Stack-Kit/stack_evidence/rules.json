@@ -1,0 +1,2859 @@
+[
+  {
+    "id": "fast_track",
+    "provider": "Fast Track",
+    "role": "onsite_messaging",
+    "kind": "asset",
+    "pattern": "lib.rewards.tech/loader/fasttrack-crm.js",
+    "source": "https://www.fasttrack.ai/en/resources/integration/channels/on-site-notifications-and-rich-inbox/front-end-implementation",
+    "limit": "On-site loader only. The inbox may be disabled."
+  },
+  {
+    "id": "fast_track_alt",
+    "provider": "Fast Track",
+    "role": "onsite_messaging",
+    "kind": "asset",
+    "pattern": "crm-lib.fasttrack-solutions.com/loader/fasttrack-crm.js",
+    "source": "https://www.fasttrack.ai/en/resources/integration/channels/on-site-notifications-and-rich-inbox/front-end-implementation",
+    "limit": "Alternate Fast Track loader host; on-site loader only. The inbox may be disabled."
+  },
+  {
+    "id": "ft_setup",
+    "provider": "Fast Track",
+    "role": "onsite_messaging",
+    "kind": "pair",
+    "pattern": "window.fasttrackbrand= & window.fasttrack=",
+    "source": "https://www.fasttrack.ai/en/resources/integration/channels/on-site-notifications-and-rich-inbox/front-end-implementation",
+    "limit": "Require both assignments in the same inline script."
+  },
+  {
+    "id": "ft_load",
+    "provider": "Fast Track",
+    "role": "onsite_messaging",
+    "kind": "call",
+    "pattern": "window.FastTrackLoader",
+    "source": "https://www.fasttrack.ai/en/resources/integration/channels/on-site-notifications-and-rich-inbox/front-end-implementation",
+    "limit": "Loader reference only."
+  },
+  {
+    "id": "sm_init",
+    "provider": "Smartico",
+    "role": "engagement_sdk",
+    "kind": "call",
+    "pattern": "_smartico.init",
+    "source": "https://help.smartico.ai/welcome/technical-guides/front-end-integration",
+    "limit": "Initialisation reference does not distinguish individual modules."
+  },
+  {
+    "id": "sm_gf",
+    "provider": "Smartico",
+    "role": "gamification",
+    "kind": "command",
+    "pattern": "_smartico.dp dp:gf",
+    "source": "https://help.smartico.ai/welcome/technical-guides/front-end-integration",
+    "limit": "Gamification entry point. A button alone does not establish adoption."
+  },
+  {
+    "id": "sm_inbox",
+    "provider": "Smartico",
+    "role": "inbox",
+    "kind": "command",
+    "pattern": "_smartico.dp dp:inbox",
+    "source": "https://help.smartico.ai/welcome/technical-guides/front-end-integration/extended-integration",
+    "limit": "A message inbox is separate from rewards."
+  },
+  {
+    "id": "opti",
+    "provider": "Optimove",
+    "role": "engagement_sdk",
+    "kind": "asset",
+    "pattern": "sdk.optimove.net/v2/websdk/",
+    "source": "https://developer.optimove.com/docs/initializing-the-sdk",
+    "limit": "Drop the query. Does not establish use of games, Optimove CRM or Opti-X."
+  },
+  {
+    "id": "xp",
+    "provider": "Xtremepush",
+    "role": "web_messaging",
+    "kind": "asset",
+    "pattern": "prod.webpu.sh/{segment}/sdk.js",
+    "source": "https://docs.xtremepush.com/docs/web-sdk-import",
+    "limit": "Local hosting can hide this asset. Never retain the segment."
+  },
+  {
+    "id": "xp_cdn",
+    "provider": "Xtremepush",
+    "role": "web_messaging",
+    "kind": "asset",
+    "pattern": "cdn.webpu.sh/{segment}/sdk.js",
+    "source": "https://docs.xtremepush.com/docs/web-sdk-import",
+    "limit": "Alternative loader. Count once per component."
+  },
+  {
+    "id": "xp_queue",
+    "provider": "Xtremepush",
+    "role": "web_messaging",
+    "kind": "call",
+    "pattern": "xtremepush",
+    "source": "https://docs.xtremepush.com/docs/web-sdk-import",
+    "limit": "A queue can predate SDK load. Require corroboration."
+  },
+  {
+    "id": "braze",
+    "provider": "Braze",
+    "role": "engagement_sdk",
+    "kind": "asset",
+    "pattern": "js.appboycdn.com/web-sdk/{version}/braze.min.js",
+    "source": "https://braze.com/docs/developer_guide/sdk_repository_guides/web",
+    "limit": "CDN distribution only."
+  },
+  {
+    "id": "braze_noamd",
+    "provider": "Braze",
+    "role": "engagement_sdk",
+    "kind": "asset",
+    "pattern": "js.appboycdn.com/web-sdk/{version}/braze.no-amd.min.js",
+    "source": "https://braze.com/docs/developer_guide/sdk_repository_guides/web",
+    "limit": "Alternative build."
+  },
+  {
+    "id": "braze_init",
+    "provider": "Braze",
+    "role": "engagement_sdk",
+    "kind": "call",
+    "pattern": "braze.initialize",
+    "source": "https://braze.com/docs/developer_guide/sdk_repository_guides/web",
+    "limit": "May be bundled."
+  },
+  {
+    "id": "braze_pkg",
+    "provider": "Braze",
+    "role": "engagement_sdk",
+    "kind": "package",
+    "pattern": "@braze/web-sdk",
+    "source": "https://braze.com/docs/developer_guide/sdk_repository_guides/web",
+    "limit": "Public package import only."
+  },
+  {
+    "id": "cio_old",
+    "provider": "Customer.io",
+    "role": "web_tracking",
+    "kind": "asset",
+    "pattern": "assets.customer.io/assets/track.js",
+    "source": "https://docs.customer.io/integrations/data-in/connections/javascript/legacy-js/getting-started/",
+    "limit": "Legacy SDK. Check last observation date."
+  },
+  {
+    "id": "cio_eu",
+    "provider": "Customer.io",
+    "role": "web_tracking",
+    "kind": "asset",
+    "pattern": "assets.customer.io/assets/track-eu.js",
+    "source": "https://docs.customer.io/integrations/data-in/connections/javascript/legacy-js/getting-started/",
+    "limit": "Legacy variant."
+  },
+  {
+    "id": "cio_new",
+    "provider": "Customer.io",
+    "role": "web_tracking",
+    "kind": "call",
+    "pattern": "cioanalytics.load",
+    "source": "https://docs.customer.io/integrations/data-in/connections/javascript/js-source-proxy/",
+    "limit": "Do not match analytics.load or an unqualified analytics name."
+  },
+  {
+    "id": "bloom",
+    "provider": "Bloomreach Engagement",
+    "role": "web_tracking",
+    "kind": "call",
+    "pattern": "exponea.start",
+    "source": "https://documentation.bloomreach.com/engagement/docs/javascript-sdk-integration",
+    "limit": "Exponea is an earlier product name."
+  },
+  {
+    "id": "bloom_old",
+    "provider": "Bloomreach Engagement",
+    "role": "web_tracking",
+    "kind": "call",
+    "pattern": "exponea.initialize",
+    "source": "https://documentation.bloomreach.com/engagement/docs/javascript-sdk-integration",
+    "limit": "Legacy initialisation."
+  },
+  {
+    "id": "iter",
+    "provider": "Iterable",
+    "role": "engagement_sdk",
+    "kind": "package",
+    "pattern": "@iterable/web-sdk",
+    "source": "https://github.com/Iterable/iterable-web-sdk",
+    "limit": "A bundled integration may hide the import name."
+  },
+  {
+    "id": "salesforce",
+    "provider": "Salesforce",
+    "role": "personalization",
+    "kind": "call",
+    "pattern": "SalesforceInteractions.init",
+    "source": "https://developer.salesforce.com/docs/marketing/personalization/guide/sitemapping-getting-started.html",
+    "limit": "Supports a Web SDK reference only. Do not infer Sales Cloud."
+  },
+  {
+    "id": "emarsys",
+    "provider": "SAP Emarsys",
+    "role": "web_tracking",
+    "kind": "asset",
+    "pattern": "cdn.scarabresearch.com/js/{segment}/scarab-v2.js",
+    "source": "https://help.sap.com/docs/SAP_ENGAGEMENT_CLOUD/c68c0f660ecd456195d98c00a678e04e/b079af753d2943958216f796656a22af.html?locale=en-US",
+    "limit": "Web Extend asset. Do not infer email usage."
+  },
+  {
+    "id": "clevertap",
+    "provider": "CleverTap",
+    "role": "engagement_sdk",
+    "kind": "asset",
+    "pattern": "d2r1yp2w7bby2u.cloudfront.net/js/clevertap.min.js",
+    "source": "https://www.fasttrack.ai/pt-br/blog/everymatrix-integrates-fast-track",
+    "limit": "Exact distribution and filename only. CloudFront alone is meaningless."
+  },
+  {
+    "id": "onesignal",
+    "provider": "OneSignal",
+    "role": "web_push",
+    "kind": "asset",
+    "pattern": "cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js",
+    "source": "https://documentation.onesignal.com/docs/en/web-sdk-setup",
+    "limit": "SDK presence does not imply push permission."
+  },
+  {
+    "id": "cap_sdk",
+    "provider": "Captain Up",
+    "role": "engagement_sdk",
+    "kind": "asset",
+    "pattern": "captainup.com/assets/sdk.js",
+    "source": "https://captainup.com/assets/widget/client-kit.html",
+    "limit": "Loader documented in the public kit."
+  },
+  {
+    "id": "cap_ui",
+    "provider": "Captain Up",
+    "role": "gamification",
+    "kind": "asset",
+    "pattern": "captainup.com/assets/widget.js",
+    "source": "https://captainup.com/assets/widget/client-kit.html",
+    "limit": "UI script, not proof of an active promotion."
+  },
+  {
+    "id": "ziqni",
+    "provider": "Ziqni",
+    "role": "gamification",
+    "kind": "asset",
+    "pattern": "ziqni.cdn.ziqni.com/ziqni-tech/gamification-ux-package/_widgets/gamification-ux-package/build/javascript/gamification-ux-package.v3.js",
+    "source": "https://www.npmjs.com/package/%40ziqni-tech/gamification-ux-package",
+    "limit": "Example build. Custom packages may look different."
+  },
+  {
+    "id": "zi_mem",
+    "provider": "Ziqni",
+    "role": "gamification",
+    "kind": "package",
+    "pattern": "@ziqni-tech/member-widget",
+    "source": "https://www.npmjs.com/package/%40ziqni-tech/member-widget",
+    "limit": "Member widget package reference."
+  },
+  {
+    "id": "zi_ux",
+    "provider": "Ziqni",
+    "role": "gamification",
+    "kind": "package",
+    "pattern": "@ziqni-tech/gamification-ux-package",
+    "source": "https://www.npmjs.com/package/%40ziqni-tech/gamification-ux-package",
+    "limit": "May be a demo or custom build."
+  },
+  {
+    "id": "dbw",
+    "provider": "DATA.BET",
+    "role": "sports_widget",
+    "kind": "asset",
+    "pattern": "widgets-static.databet.cloud/bootstrap.js",
+    "source": "https://docs.data.bet/widgets/integration/",
+    "limit": "Standalone widget bootstrap. Do not assign the sportsbook."
+  },
+  {
+    "id": "db_el",
+    "provider": "DATA.BET",
+    "role": "sports_widget",
+    "kind": "element",
+    "pattern": "databet-widget",
+    "source": "https://docs.data.bet/widgets/integration/",
+    "limit": "Custom element. Check whether the loader was seen."
+  },
+  {
+    "id": "db_spa",
+    "provider": "DATA.BET",
+    "role": "sportsbook_ui",
+    "kind": "asset",
+    "pattern": "spa.databet.cloud/v2/{segment}/bootstrap.js",
+    "source": "https://docs.data.bet/betting/spa-v2/integration/",
+    "limit": "A frontend library. No inference about wallet, PAM or underlying trading."
+  },
+  {
+    "id": "sr",
+    "provider": "Sportradar",
+    "role": "sports_widget",
+    "kind": "asset",
+    "pattern": "widgets.sir.sportradar.com/{segment}/widgetloader",
+    "source": "https://docs.sportradar.com/resources/widgets/docs/match-tracker/match-tracker",
+    "limit": "No ORAKO inference."
+  },
+  {
+    "id": "sr_track",
+    "provider": "Sportradar",
+    "role": "sports_widget",
+    "kind": "attribute",
+    "pattern": "data-sr-widget=matchTrackerPlus",
+    "source": "https://docs.sportradar.com/resources/widgets/docs/match-tracker/match-tracker",
+    "limit": "Match Tracker markup. Sports content is not sportsbook evidence."
+  },
+  {
+    "id": "bc",
+    "provider": "BetConstruct",
+    "role": "platform_sdk",
+    "kind": "package",
+    "pattern": "@softconstruct/betchain-core-client",
+    "source": "https://sdk.betconstruct.com/",
+    "limit": "BetChain Core covers several modules. Does not establish the PAM."
+  },
+  {
+    "id": "intercom",
+    "provider": "Intercom",
+    "role": "customer_support",
+    "kind": "asset",
+    "pattern": "widget.intercom.io/widget/{segment}",
+    "source": "https://developers.intercom.com/installing-intercom/web/installation",
+    "limit": "Messenger embed only."
+  },
+  {
+    "id": "zendesk",
+    "provider": "Zendesk",
+    "role": "customer_support",
+    "kind": "asset",
+    "pattern": "static.zdassets.com/ekr/snippet.js",
+    "source": "https://developer.zendesk.com/documentation/classic-web-widget-sdks/web-widget/quickstart-tutorials/web-widget-javascript-apis/",
+    "limit": "Widget only."
+  },
+  {
+    "id": "livechat",
+    "provider": "LiveChat",
+    "role": "customer_support",
+    "kind": "asset",
+    "pattern": "cdn.livechatinc.com/tracking.js",
+    "source": "https://www.livechat.com/help/livechat-for-multiple-websites/",
+    "limit": "Legacy installation snippet."
+  },
+  {
+    "id": "crisp",
+    "provider": "Crisp",
+    "role": "customer_support",
+    "kind": "asset",
+    "pattern": "client.crisp.chat/l.js",
+    "source": "https://docs.crisp.chat/guides/chatbox-sdks/web-sdk/language-customization/",
+    "limit": "Chatbox asset."
+  },
+  {
+    "id": "mixpanel",
+    "provider": "Mixpanel",
+    "role": "product_analytics",
+    "kind": "asset",
+    "pattern": "cdn.mxpnl.com/libs/mixpanel-2-latest.min.js",
+    "source": "https://docs.mixpanel.com/docs/tracking-methods/sdks/javascript",
+    "limit": "CDN build only."
+  },
+  {
+    "id": "posthog",
+    "provider": "PostHog",
+    "role": "product_analytics",
+    "kind": "call",
+    "pattern": "posthog.init",
+    "source": "https://posthog.com/docs/experiments/installation/web",
+    "limit": "Cannot establish which feature flags or experiments are active."
+  },
+  {
+    "id": "gtm",
+    "provider": "Google",
+    "role": "tag_container",
+    "kind": "asset",
+    "pattern": "www.googletagmanager.com/gtm.js",
+    "source": "https://developers.google.com/tag-platform/gtagjs?hl=en",
+    "limit": "Do not infer GA4, ad spend or child tags."
+  },
+  {
+    "id": "gtag",
+    "provider": "Google",
+    "role": "google_tag",
+    "kind": "asset",
+    "pattern": "www.googletagmanager.com/gtag/js",
+    "source": "https://developers.google.com/tag-platform/devguides/cross-domain",
+    "limit": "Destinations unknown. Do not retain tag IDs."
+  },
+  {
+    "id": "stripe",
+    "provider": "Stripe",
+    "role": "payment_ui",
+    "kind": "asset",
+    "pattern": "js.stripe.com/clover/stripe.js",
+    "source": "https://docs.stripe.com/payments/amazon-pay/set-up-future-payments?locale=fr-FR&payment-ui=direct-api",
+    "limit": "Documented frontend library only. No transaction or processor inference."
+  },
+  {
+    "id": "paypal",
+    "provider": "PayPal",
+    "role": "payment_ui",
+    "kind": "asset",
+    "pattern": "www.paypal.com/sdk/js",
+    "source": "https://developer.paypal.com/sdk/js/v5/configuration?mark=query",
+    "limit": "Web button SDK only. No transaction or processor inference."
+  },
+  {
+    "id": "studio_pragmatic_play",
+    "provider": "Pragmatic Play",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Pragmatic Play,PragmaticPlay",
+    "source": "https://www.pragmaticplay.com/en/games/gates-of-olympus/",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_gates_of_olympus",
+    "provider": "Pragmatic Play",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Gates of Olympus",
+    "source": "https://www.pragmaticplay.com/en/games/gates-of-olympus/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "title_sweet_bonanza",
+    "provider": "Pragmatic Play",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Sweet Bonanza",
+    "source": "https://www.pragmaticplay.com/en/games/sweet-bonanza-slot/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "title_sweet_bonanza_candyland",
+    "provider": "Pragmatic Play",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Sweet Bonanza CandyLand",
+    "source": "https://www.pragmaticplay.com/en/live-casino/sweet-bonanza-candyland/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_play_n_go",
+    "provider": "Play'n GO",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Play'n GO,Play n Go,Playngo",
+    "source": "https://www.playngo.com/games/rich-wilde-and-the-book-of-dead",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_rich_wilde_and_the_book_of_dead",
+    "provider": "Play'n GO",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Rich Wilde and the Book of Dead",
+    "source": "https://www.playngo.com/games/rich-wilde-and-the-book-of-dead",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "title_book_of_dead",
+    "provider": "Play'n GO",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Book of Dead",
+    "source": "https://www.playngo.com/posts/play-n-go-games-go-live-in-the-netherlands-with-starcasino-nl",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "title_reactoonz",
+    "provider": "Play'n GO",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Reactoonz",
+    "source": "https://www.playngo.com/games/reactoonz",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_evolution",
+    "provider": "Evolution",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Evolution,Evolution Gaming",
+    "source": "https://games.evolution.com/live-casino/game-shows/crazy-time/how-to-play/",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_crazy_time",
+    "provider": "Evolution",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Crazy Time",
+    "source": "https://games.evolution.com/live-casino/game-shows/crazy-time/how-to-play/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "title_lightning_roulette",
+    "provider": "Evolution",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Lightning Roulette",
+    "source": "https://games.evolution.com/live-casino/live-roulette/lightning-roulette/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_netent",
+    "provider": "NetEnt",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "NetEnt,Net Ent",
+    "source": "https://games.evolution.com/netent-slots/",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_starburst",
+    "provider": "NetEnt",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Starburst",
+    "source": "https://games.evolution.com/netent-slots/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "title_gonzo_s_quest",
+    "provider": "NetEnt",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Gonzo's Quest",
+    "source": "https://games.evolution.com/slots/gonzos-quest/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_red_tiger",
+    "provider": "Red Tiger",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Red Tiger,Red Tiger Gaming",
+    "source": "https://redtiger.com/games/gonzos-quest-megaways",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_gonzo_s_quest_megaways",
+    "provider": "Red Tiger",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Gonzo's Quest Megaways",
+    "source": "https://redtiger.com/games/gonzos-quest-megaways",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "title_dragon_s_luck",
+    "provider": "Red Tiger",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Dragon's Luck",
+    "source": "https://games.evolution.com/slots/dragons-luck/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_ezugi",
+    "provider": "Ezugi",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Ezugi",
+    "source": "https://games.evolution.com/live-casino/andar-bahar/",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_andar_bahar",
+    "provider": "Ezugi",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Andar Bahar",
+    "source": "https://games.evolution.com/live-casino/andar-bahar/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_hacksaw_gaming",
+    "provider": "Hacksaw Gaming",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Hacksaw Gaming,Hacksaw",
+    "source": "https://www.hacksawgaming.com/games/wanted-dead-or-a-wild",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_wanted_dead_or_a_wild",
+    "provider": "Hacksaw Gaming",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Wanted Dead or a Wild",
+    "source": "https://www.hacksawgaming.com/games/wanted-dead-or-a-wild",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "title_hand_of_anubis",
+    "provider": "Hacksaw Gaming",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Hand of Anubis",
+    "source": "https://www.hacksawgaming.com/news/hacksaw-gaming-makes-landmark-us-market-entry-in-west-virginia-via-rush-street-interactive-collaboration",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_pg_soft",
+    "provider": "PG Soft",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "PG Soft,PGSoft,Pocket Games Soft",
+    "source": "https://www.pgsoft.com/uploads/Games/Pdf/MahjongWays_Gameinformation_EN.pdf#page=4",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_mahjong_ways",
+    "provider": "PG Soft",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Mahjong Ways",
+    "source": "https://www.pgsoft.com/uploads/Games/Pdf/MahjongWays_Gameinformation_EN.pdf#page=4",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "title_fortune_tiger",
+    "provider": "PG Soft",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Fortune Tiger",
+    "source": "https://www.pgsoft.com/uploads/Games/Pdf/Fortune_Tiger_Gameinformation_EN.pdf#page=2",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_push_gaming",
+    "provider": "Push Gaming",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Push Gaming,PushGaming",
+    "source": "https://www.pushgaming.com/blog/push-gaming-release-deep-sea-themed-slot-razor-shark.html",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_razor_shark",
+    "provider": "Push Gaming",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Razor Shark",
+    "source": "https://www.pushgaming.com/blog/push-gaming-release-deep-sea-themed-slot-razor-shark.html",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "title_jammin_jars",
+    "provider": "Push Gaming",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Jammin' Jars",
+    "source": "https://www.pushgaming.com/blog/push-gaming-release-deep-sea-themed-slot-razor-shark.html",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_playson",
+    "provider": "Playson",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Playson",
+    "source": "https://www.playson.com/en/game/coin-strike-hold-and-win",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_coin_strike_hold_and_win",
+    "provider": "Playson",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Coin Strike Hold and Win",
+    "source": "https://www.playson.com/en/game/coin-strike-hold-and-win",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "title_buffalo_power_2_hold_and_win",
+    "provider": "Playson",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Buffalo Power 2 Hold and Win",
+    "source": "https://playson.com/en/games?order=asc&sort=name",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_relax_gaming",
+    "provider": "Relax Gaming",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Relax Gaming,RelaxGaming",
+    "source": "https://www.relax-gaming.com/news/2020/08/relax-gaming-to-roll-out-biggest-release-of-the-year-with-money-train-2",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_money_train_2",
+    "provider": "Relax Gaming",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Money Train 2",
+    "source": "https://www.relax-gaming.com/news/2020/08/relax-gaming-to-roll-out-biggest-release-of-the-year-with-money-train-2",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "title_money_train_3",
+    "provider": "Relax Gaming",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Money Train 3",
+    "source": "https://www.relax-gaming.com/news/2022/09/relax-gamings-biggest-slot-release-of-the-year-money-train-3-arrives-at-the-station",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_spribe",
+    "provider": "SPRIBE",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "SPRIBE",
+    "source": "https://www.spribe.co/games/aviator",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_aviator",
+    "provider": "SPRIBE",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Aviator",
+    "source": "https://www.spribe.co/games/aviator",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_nolimit_city",
+    "provider": "Nolimit City",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Nolimit City,NolimitCity",
+    "source": "https://nolimitcity.com/games/san-quentin",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_san_quentin_xways",
+    "provider": "Nolimit City",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "San Quentin xWays",
+    "source": "https://nolimitcity.com/games/san-quentin",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_playtech",
+    "provider": "Playtech",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Playtech,Playtech Live",
+    "source": "https://www.playtech.com/playtech-launches-adventures-beyond-wonderland-live-casino-headline-game-show/",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_adventures_beyond_wonderland",
+    "provider": "Playtech",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Adventures Beyond Wonderland",
+    "source": "https://www.playtech.com/playtech-launches-adventures-beyond-wonderland-live-casino-headline-game-show/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_yggdrasil_gaming",
+    "provider": "Yggdrasil Gaming",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Yggdrasil Gaming,Yggdrasil",
+    "source": "https://yggdrasilgaming.com/news/yggdrasil-boosts-bulgaria-reach-with-bet-bg-deal",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_vikings_go_berzerk",
+    "provider": "Yggdrasil Gaming",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Vikings Go Berzerk",
+    "source": "https://yggdrasilgaming.com/news/yggdrasil-boosts-bulgaria-reach-with-bet-bg-deal",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "title_golden_fish_tank_2",
+    "provider": "Yggdrasil Gaming",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Golden Fish Tank 2",
+    "source": "https://yggdrasilgaming.com/news/yggdrasil-boosts-bulgaria-reach-with-bet-bg-deal",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_bgaming",
+    "provider": "BGaming",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "BGaming,B Gaming",
+    "source": "https://b2b.bgaming.com/",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_burning_chilli_x",
+    "provider": "BGaming",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Burning Chilli X",
+    "source": "https://b2b.bgaming.com/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "title_fruit_million",
+    "provider": "BGaming",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Fruit Million",
+    "source": "https://b2b.bgaming.com/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_egt_digital",
+    "provider": "EGT Digital",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "EGT Digital,EGTDigital",
+    "source": "https://www.egt-digital.com/game/black-clover-bell-link/",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_black_clover_bell_link",
+    "provider": "EGT Digital",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Black Clover Bell Link",
+    "source": "https://www.egt-digital.com/game/black-clover-bell-link/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_amusnet",
+    "provider": "Amusnet",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Amusnet,Amusnet Interactive",
+    "source": "https://www.amusnet.com/games/online-casino/shining-crown",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_shining_crown",
+    "provider": "Amusnet",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Shining Crown",
+    "source": "https://www.amusnet.com/games/online-casino/shining-crown",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_3_oaks_gaming",
+    "provider": "3 Oaks Gaming",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "3 Oaks Gaming,3 Oaks,3Oaks Gaming",
+    "source": "https://3oaks.com/game/sun_of_egypt",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_sun_of_egypt",
+    "provider": "3 Oaks Gaming",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Sun of Egypt",
+    "source": "https://3oaks.com/game/sun_of_egypt",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_quickspin",
+    "provider": "Quickspin",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Quickspin,Quick Spin",
+    "source": "https://quickspin.com/slots/big-bad-wolf/",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_big_bad_wolf",
+    "provider": "Quickspin",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Big Bad Wolf",
+    "source": "https://quickspin.com/slots/big-bad-wolf/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_endorphina",
+    "provider": "Endorphina",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Endorphina",
+    "source": "https://endorphina.com/games/lucky-streak-1",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_lucky_streak_1",
+    "provider": "Endorphina",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Lucky Streak 1",
+    "source": "https://endorphina.com/games/lucky-streak-1",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_wazdan",
+    "provider": "Wazdan",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Wazdan",
+    "source": "https://wazdan.com/news/partnerships/wazdan-partners-with-8888-bg-to-expand-bulgarian-presence",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_9_coins",
+    "provider": "Wazdan",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "9 Coins",
+    "source": "https://wazdan.com/news/partnerships/wazdan-partners-with-8888-bg-to-expand-bulgarian-presence",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "title_power_of_gods_egypt",
+    "provider": "Wazdan",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Power of Gods Egypt",
+    "source": "https://wazdan.com/news/partnerships/wazdan-partners-with-8888-bg-to-expand-bulgarian-presence",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_spinomenal",
+    "provider": "Spinomenal",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Spinomenal",
+    "source": "https://spinomenal.com/portfolio/demi-gods-rising/",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_demi_gods_rising",
+    "provider": "Spinomenal",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Demi Gods Rising",
+    "source": "https://spinomenal.com/portfolio/demi-gods-rising/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_thunderkick",
+    "provider": "Thunderkick",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Thunderkick",
+    "source": "https://www.thunderkick.com/what-is-thunderkick/",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_esqueleto_explosivo",
+    "provider": "Thunderkick",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Esqueleto Explosivo",
+    "source": "https://www.thunderkick.com/what-is-thunderkick/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "title_pink_elephants",
+    "provider": "Thunderkick",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Pink Elephants",
+    "source": "https://www.thunderkick.com/what-is-thunderkick/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_gamomat",
+    "provider": "GAMOMAT",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "GAMOMAT",
+    "source": "https://gamomat.com/games/football-super-spins/",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_football_super_spins",
+    "provider": "GAMOMAT",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Football Super Spins",
+    "source": "https://gamomat.com/games/football-super-spins/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_swintt",
+    "provider": "Swintt",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Swintt",
+    "source": "https://swintt.com/games/seventy-seven",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_seventy_seven",
+    "provider": "Swintt",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Seventy Seven",
+    "source": "https://swintt.com/games/seventy-seven",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_evoplay",
+    "provider": "Evoplay",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Evoplay,Evoplay Entertainment",
+    "source": "https://evoplay.games/media/news/first-time-entry-into-the-azerbaijani-market-via-az%C9%99rlotereya-ojsc/",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_penalty_shoot_out_super_cup",
+    "provider": "Evoplay",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Penalty Shoot-out Super Cup",
+    "source": "https://evoplay.games/media/news/first-time-entry-into-the-azerbaijani-market-via-az%C9%99rlotereya-ojsc/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_galaxsys",
+    "provider": "Galaxsys",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Galaxsys",
+    "source": "https://galaxsys.co/games/cash-show/",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_cash_show",
+    "provider": "Galaxsys",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Cash Show",
+    "source": "https://galaxsys.co/games/cash-show/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_betgames",
+    "provider": "BetGames",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "BetGames,BetGames TV",
+    "source": "https://www.betgames.tv/game/wheel-of-fortune/",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_wheel_of_fortune",
+    "provider": "BetGames",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Wheel of Fortune",
+    "source": "https://www.betgames.tv/game/wheel-of-fortune/",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "studio_slotmill",
+    "provider": "Slotmill",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Slotmill",
+    "source": "https://slotmill.com/games/money-jar-2",
+    "limit": "Exact game supplier field only. Alias variants are curated. May be aggregated."
+  },
+  {
+    "id": "title_money_jar_2",
+    "provider": "Slotmill",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Money Jar 2",
+    "source": "https://slotmill.com/games/money-jar-2",
+    "limit": "Catalogue clue only. Require a studio label for attribution. Titles can be shared or licensed."
+  },
+  {
+    "id": "credit_everymatrix_platform",
+    "provider": "EveryMatrix",
+    "role": "platform",
+    "kind": "credit",
+    "pattern": "EveryMatrix",
+    "source": "https://everymatrix.com/branding-and-press-materials/",
+    "limit": "Umbrella brand. Verify the module separately."
+  },
+  {
+    "id": "credit_everymatrix_pam",
+    "provider": "EveryMatrix",
+    "role": "pam",
+    "kind": "credit",
+    "pattern": "GamMatrix,EveryMatrix PAM",
+    "source": "https://everymatrix.com/news/bet-at-home-germany-goes-live-with-everymatrix-platform/",
+    "limit": "Historical GamMatrix name. A vendor name alone does not establish PAM."
+  },
+  {
+    "id": "credit_everymatrix_sportsbook",
+    "provider": "EveryMatrix",
+    "role": "sportsbook",
+    "kind": "credit",
+    "pattern": "OddsMatrix,OddsMatrix Sportsbook,EveryMatrix Sportsbook",
+    "source": "https://everymatrix.com/news/bet-at-home-germany-goes-live-with-everymatrix-platform/",
+    "limit": "An odds feed does not identify the engine."
+  },
+  {
+    "id": "credit_everymatrix_casino_platform",
+    "provider": "EveryMatrix",
+    "role": "casino_platform",
+    "kind": "credit",
+    "pattern": "CasinoEngine",
+    "source": "https://everymatrix.com/news/meet-us-at-bege-expo-2023/",
+    "limit": "Prior product name. Separate from wallet."
+  },
+  {
+    "id": "credit_everymatrix_aggregation",
+    "provider": "EveryMatrix",
+    "role": "aggregation",
+    "kind": "credit",
+    "pattern": "SlotMatrix",
+    "source": "https://everymatrix.com/news/everymatrix-agrees-multistate-content-aggregation-deal-with-betparx/",
+    "limit": "Studio availability alone is insufficient."
+  },
+  {
+    "id": "credit_gig_pam",
+    "provider": "GiG",
+    "role": "pam",
+    "kind": "credit",
+    "pattern": "GiG CoreX,Gaming Innovation Group CoreX",
+    "source": "https://www.gig.com/news/gig-expands-partnership-with-jupiter-via-migration-of-7th-brand-onto-full-stack-technology-suite/",
+    "limit": "CoreX only with vendor context."
+  },
+  {
+    "id": "credit_gig_sportsbook",
+    "provider": "GiG",
+    "role": "sportsbook",
+    "kind": "credit",
+    "pattern": "GiG SportX,Gaming Innovation Group SportX",
+    "source": "https://www.gig.com/news/gig-expands-partnership-with-jupiter-via-migration-of-7th-brand-onto-full-stack-technology-suite/",
+    "limit": "SportX only with vendor context."
+  },
+  {
+    "id": "credit_playtech_pam",
+    "provider": "Playtech",
+    "role": "pam",
+    "kind": "credit",
+    "pattern": "Playtech PAM,Playtech Player Account Management",
+    "source": "https://www.playtech.com/es/playtech-partners-with-betparx-to-relaunch-its-igaming-and-sports-betting-app-in-new-jersey-and-pennsylvania/",
+    "limit": "Game titles are content only."
+  },
+  {
+    "id": "credit_playtech_platform",
+    "provider": "Playtech",
+    "role": "platform",
+    "kind": "credit",
+    "pattern": "Playtech IMS",
+    "source": "https://www.playtech.com/es/playtech-partners-with-betparx-to-relaunch-its-igaming-and-sports-betting-app-in-new-jersey-and-pennsylvania/",
+    "limit": "Require IMS context."
+  },
+  {
+    "id": "credit_playtech_sportsbook",
+    "provider": "Playtech",
+    "role": "sportsbook",
+    "kind": "credit",
+    "pattern": "Playtech Sports",
+    "source": "https://www.playtech.com/products/sports/",
+    "limit": "Check online versus retail."
+  },
+  {
+    "id": "credit_softswiss_casino_platform",
+    "provider": "SOFTSWISS",
+    "role": "casino_platform",
+    "kind": "credit",
+    "pattern": "SOFTSWISS Casino Platform",
+    "source": "https://www.softswiss.com/news/softswiss-sportsbook-launches-with-oshi-and-arlekincasino/",
+    "limit": "Do not infer an external CRM."
+  },
+  {
+    "id": "credit_softswiss_pam",
+    "provider": "SOFTSWISS",
+    "role": "pam",
+    "kind": "credit",
+    "pattern": "SOFTSWISS PAM",
+    "source": "https://www.softswiss.com/casino-platform/",
+    "limit": "Only explicitly attributed accounts module."
+  },
+  {
+    "id": "credit_softswiss_sportsbook",
+    "provider": "SOFTSWISS",
+    "role": "sportsbook",
+    "kind": "credit",
+    "pattern": "SOFTSWISS Sportsbook",
+    "source": "https://www.softswiss.com/news/softswiss-sportsbook-truelabel-integration-simplifies-betting-launches/",
+    "limit": "Can integrate with other platforms."
+  },
+  {
+    "id": "credit_softswiss_aggregation",
+    "provider": "SOFTSWISS",
+    "role": "aggregation",
+    "kind": "credit",
+    "pattern": "SOFTSWISS Game Aggregator",
+    "source": "https://www.softswiss.com/game-aggregator/",
+    "limit": "Does not establish the casino platform."
+  },
+  {
+    "id": "credit_pragmatic_solutions_pam",
+    "provider": "Pragmatic Solutions",
+    "role": "pam",
+    "kind": "credit",
+    "pattern": "Pragmatic Solutions PAM",
+    "source": "https://pragmatic.solutions/news/jokerstar-casino-www-jokerstar-de-operated-by-kling-automaten-gmb-h-goes-live-in-germany",
+    "limit": "Do not confuse with Pragmatic Play games."
+  },
+  {
+    "id": "credit_pragmatic_solutions_platform",
+    "provider": "Pragmatic Solutions",
+    "role": "platform",
+    "kind": "credit",
+    "pattern": "Pragmatic Solutions,Pragmatic Solutions iGaming Platform",
+    "source": "https://pragmatic.solutions/news/pragmatic-solutions-i-gaming-platform-and-altenar-secure-major-collaboration",
+    "limit": "Integration compatibility does not establish deployment."
+  },
+  {
+    "id": "credit_betconstruct_platform",
+    "provider": "BetConstruct",
+    "role": "platform",
+    "kind": "credit",
+    "pattern": "BetConstruct,BetChain Core",
+    "source": "https://sdk.betconstruct.com/",
+    "limit": "Verify active module separately."
+  },
+  {
+    "id": "credit_betconstruct_sportsbook_ui",
+    "provider": "BetConstruct",
+    "role": "sportsbook_ui",
+    "kind": "credit",
+    "pattern": "BetConstruct Swarm SDK,BetChain Core Swarm SDK",
+    "source": "https://sdk.betconstruct.com/swarm/getting-started/overview/",
+    "limit": "Generic Swarm is ambiguous."
+  },
+  {
+    "id": "credit_digitain_platform",
+    "provider": "Digitain",
+    "role": "platform",
+    "kind": "credit",
+    "pattern": "Centrivo,Digitain Centrivo",
+    "source": "https://www.digitain.com/products/igaming-platform-centrivo/",
+    "limit": "Casino content alone does not identify Centrivo."
+  },
+  {
+    "id": "credit_digitain_sportsbook",
+    "provider": "Digitain",
+    "role": "sportsbook",
+    "kind": "credit",
+    "pattern": "Digitain Sportsbook",
+    "source": "https://www.digitain.com/solutions/sportsbook-api/",
+    "limit": "Do not infer Centrivo."
+  },
+  {
+    "id": "credit_gr8_tech_pam",
+    "provider": "GR8 Tech",
+    "role": "pam",
+    "kind": "credit",
+    "pattern": "GR8 Tech PAM",
+    "source": "https://gr8.tech/pam/",
+    "limit": "Wallet capability alone is insufficient."
+  },
+  {
+    "id": "credit_gr8_tech_sportsbook",
+    "provider": "GR8 Tech",
+    "role": "sportsbook",
+    "kind": "credit",
+    "pattern": "GR8 Tech Sportsbook,GR8 Sportsbook",
+    "source": "https://gr8.tech/sportsbook/",
+    "limit": "Do not infer the wallet."
+  },
+  {
+    "id": "credit_soft2bet_pam",
+    "provider": "Soft2Bet",
+    "role": "pam",
+    "kind": "credit",
+    "pattern": "Soft2Bet PAM",
+    "source": "https://www.soft2bet.com/products/pam",
+    "limit": "MEGA is a separate module."
+  },
+  {
+    "id": "credit_soft2bet_gamification",
+    "provider": "Soft2Bet",
+    "role": "gamification",
+    "kind": "credit",
+    "pattern": "Soft2Bet MEGA,Motivational Engineering Gaming Application",
+    "source": "https://www.soft2bet.com/services/gamification",
+    "limit": "MEGA alone is too generic."
+  },
+  {
+    "id": "credit_aristocrat_interactive_platform",
+    "provider": "Aristocrat Interactive",
+    "role": "platform",
+    "kind": "credit",
+    "pattern": "Aristocrat Interactive White Label,Aristocrat Interactive iGaming White Label",
+    "source": "https://aristocratinteractive.com/aristocrat-interactives-full-white-label-solution-powers-the-launch-of-two-new-directbe-brands/",
+    "limit": "White label may bundle components."
+  },
+  {
+    "id": "credit_aristocrat_interactive_pam",
+    "provider": "Aristocrat Interactive",
+    "role": "pam",
+    "kind": "credit",
+    "pattern": "Aristocrat Interactive PAM",
+    "source": "https://aristocratinteractive.com/aristocrat-interactives-full-white-label-solution-powers-the-launch-of-two-new-directbe-brands/",
+    "limit": "Do not assign to all brands on a platform."
+  },
+  {
+    "id": "credit_aristocrat_interactive_sportsbook",
+    "provider": "Aristocrat Interactive",
+    "role": "sportsbook",
+    "kind": "credit",
+    "pattern": "Aristocrat Interactive Sportsbook",
+    "source": "https://aristocratinteractive.com/aristocrat-interactives-full-white-label-solution-powers-the-launch-of-two-new-directbe-brands/",
+    "limit": "Contracted provision and engine may differ."
+  },
+  {
+    "id": "credit_neogames_pam",
+    "provider": "NeoGames",
+    "role": "pam",
+    "kind": "credit",
+    "pattern": "NeoSphere,NeoGames NeoSphere",
+    "source": "https://neogames.com/wp-content/uploads/2024/06/neogames-now-part-of-aristocrat-interactive-to-provide-complete-ilottery-solutions-to-the-new-hampshire-lottery-in-multi-year-turnkey-deal.pdf#page=1",
+    "limit": "History under Aristocrat Interactive. Lottery-specific attribution."
+  },
+  {
+    "id": "credit_sportingtech_platform",
+    "provider": "Sportingtech",
+    "role": "platform",
+    "kind": "credit",
+    "pattern": "Sportingtech,Sportingtech Platform",
+    "source": "https://sportingtech.com/platform/",
+    "limit": "Product suite attribution."
+  },
+  {
+    "id": "credit_sportingtech_sportsbook",
+    "provider": "Sportingtech",
+    "role": "sportsbook",
+    "kind": "credit",
+    "pattern": "Sportingtech Sportsbook",
+    "source": "https://sportingtech.com/platform/",
+    "limit": "Module needs separate confirmation."
+  },
+  {
+    "id": "credit_openbet_sportsbook",
+    "provider": "OpenBet",
+    "role": "sportsbook",
+    "kind": "credit",
+    "pattern": "OpenBet Betting Engine,OpenBet Sportsbook",
+    "source": "https://marketing.openbet.com/hubfs/OB-Sales-Brochure-V3.pdf#page=4",
+    "limit": "A frontend can be supplied by someone else."
+  },
+  {
+    "id": "credit_openbet_pam",
+    "provider": "OpenBet",
+    "role": "pam",
+    "kind": "credit",
+    "pattern": "OpenBet Player Account,OpenBet PAM",
+    "source": "https://marketing.openbet.com/hubfs/OB-Sales-Brochure-V3.pdf#page=4",
+    "limit": "Betting engine alone is not evidence."
+  },
+  {
+    "id": "credit_delasport_pam",
+    "provider": "Delasport",
+    "role": "pam",
+    "kind": "credit",
+    "pattern": "Delasport PAM",
+    "source": "https://www.delasport.com/about-us/",
+    "limit": "No inference from embedded sportsbook."
+  },
+  {
+    "id": "credit_delasport_sportsbook",
+    "provider": "Delasport",
+    "role": "sportsbook",
+    "kind": "credit",
+    "pattern": "Delasport Sportsbook,Delasport Plug and Play Sportsbook",
+    "source": "https://www.delasport.com/delasport-signs-a-deal-for-3-eeg-brands/",
+    "limit": "Generic iframe has no attribution value."
+  },
+  {
+    "id": "credit_kambi_sportsbook",
+    "provider": "Kambi",
+    "role": "sportsbook",
+    "kind": "credit",
+    "pattern": "Kambi Sportsbook,Kambi Turnkey Sportsbook",
+    "source": "https://www.kambi.com/news-insights/resources/news/kambi-goes-live-stanleybet-romania-and-sun-international/",
+    "limit": "Require sportsbook-specific evidence before upgrading."
+  },
+  {
+    "id": "credit_kambi_odds_feed",
+    "provider": "Kambi",
+    "role": "odds_feed",
+    "kind": "credit",
+    "pattern": "Kambi Odds Feed+,Kambi Odds Feed",
+    "source": "https://www.kambi.com/news-insights/resources/news/kambi-reveals-expanded-product-suite-becoming-the-home-of-premium-sports-betting-solutions-kambi/",
+    "limit": "Feed only."
+  },
+  {
+    "id": "credit_altenar_sportsbook",
+    "provider": "Altenar",
+    "role": "sportsbook",
+    "kind": "credit",
+    "pattern": "Altenar Sportsbook",
+    "source": "https://altenar.com/blog/altenar-moves-into-georgia-with-ambassadoribet/",
+    "limit": "Check current supply. An agreement is not a live launch."
+  },
+  {
+    "id": "credit_altenar_sports_widget",
+    "provider": "Altenar",
+    "role": "sports_widget",
+    "kind": "credit",
+    "pattern": "Altenar Bet Mentor",
+    "source": "https://altenar.com/blog/sportsbook-features-guide-bet-mentor/",
+    "limit": "A widget does not establish an engine."
+  },
+  {
+    "id": "credit_betby_sportsbook",
+    "provider": "BETBY",
+    "role": "sportsbook",
+    "kind": "credit",
+    "pattern": "BETBY Sportsbook",
+    "source": "https://site.betby.com/blog/betby-accelerates-polish-expansion-with-major-lebull-partnership/",
+    "limit": "The frontend may be retained during migration."
+  },
+  {
+    "id": "credit_sportradar_sportsbook",
+    "provider": "Sportradar",
+    "role": "sportsbook",
+    "kind": "credit",
+    "pattern": "Sportradar ORAKO,ORAKO Sportsbook",
+    "source": "https://sportradar.com/betting-gaming/orako-sportsbook/?lang=en-us",
+    "limit": "Never infer from sports data or a match tracker."
+  },
+  {
+    "id": "credit_gamingtec_sportsbook",
+    "provider": "Gamingtec",
+    "role": "sportsbook",
+    "kind": "credit",
+    "pattern": "Gamingtec GT Sportsbook,GT Sportsbook",
+    "source": "https://gamingtec.com/news/igb-live-london-2025",
+    "limit": "Do not match GT alone."
+  },
+  {
+    "id": "credit_stats_perform_sports_data",
+    "provider": "Stats Perform",
+    "role": "sports_data",
+    "kind": "credit",
+    "pattern": "Stats Perform,Opta by Stats Perform",
+    "source": "https://www.statsperform.com/products/live-stats-visualisations/",
+    "limit": "Statistics only."
+  },
+  {
+    "id": "credit_solitics_engagement",
+    "provider": "Solitics",
+    "role": "engagement",
+    "kind": "credit",
+    "pattern": "Solitics,Solitics CRM",
+    "source": "https://solitics.com/crm-marketing/",
+    "limit": "No unique verified public loader in this review."
+  },
+  {
+    "id": "credit_optimove_gamification",
+    "provider": "Optimove",
+    "role": "gamification",
+    "kind": "credit",
+    "pattern": "Optimove Gamification",
+    "source": "https://www.optimove.com/solutions/igaming/gamification",
+    "limit": "General web SDK is insufficient."
+  },
+  {
+    "id": "credit_xtremepush_loyalty",
+    "provider": "Xtremepush",
+    "role": "loyalty",
+    "kind": "credit",
+    "pattern": "Xtremepush Loyalty",
+    "source": "https://docs.xtremepush.com/docs/understanding-loyalty-tokens",
+    "limit": "Keep push separate from loyalty."
+  },
+  {
+    "id": "credit_promofy_gamification",
+    "provider": "Promofy",
+    "role": "gamification",
+    "kind": "credit",
+    "pattern": "Promofy,Promofy Gamification Suite",
+    "source": "https://promofy.ai/gamification-suite/",
+    "limit": "Do not copy example development URLs into production rules."
+  },
+  {
+    "id": "credit_gameball_loyalty",
+    "provider": "Gameball",
+    "role": "loyalty",
+    "kind": "credit",
+    "pattern": "Gameball",
+    "source": "https://docs.gameball.co/tutorials/experiences/more/widget-deep-links",
+    "limit": "A deep link in marketing copy alone is insufficient."
+  },
+  {
+    "id": "credit_hub88_aggregation",
+    "provider": "Hub88",
+    "role": "aggregation",
+    "kind": "credit",
+    "pattern": "Hub88,Hub88 Game Aggregator",
+    "source": "https://docs.hub88.io/developer-docs/supplier-api-reference/games-api",
+    "limit": "Public listing fields are generic, not a signature."
+  },
+  {
+    "id": "credit_qtech_games_aggregation",
+    "provider": "QTech Games",
+    "role": "aggregation",
+    "kind": "credit",
+    "pattern": "QTech Games",
+    "source": "https://qtechgames.com/faq/",
+    "limit": "May identify distribution rather than original studio."
+  },
+  {
+    "id": "credit_st8_aggregation",
+    "provider": "St8",
+    "role": "aggregation",
+    "kind": "credit",
+    "pattern": "St8 Game Aggregation,St8.io",
+    "source": "https://st8.io/",
+    "limit": "Do not match the short token St8 in prose."
+  },
+  {
+    "id": "credit_slotegrator_aggregation",
+    "provider": "Slotegrator",
+    "role": "aggregation",
+    "kind": "credit",
+    "pattern": "Slotegrator APIgrator,APIgrator",
+    "source": "https://slotegrator.pro/gambling_news/pixmove-games-now-available-through-apigrator/",
+    "limit": "Confirm provider in context."
+  },
+  {
+    "id": "credit_softgamings_aggregation",
+    "provider": "SoftGamings",
+    "role": "aggregation",
+    "kind": "credit",
+    "pattern": "SoftGamings Game Aggregation",
+    "source": "https://www.softgamings.com/products/game-aggregation/",
+    "limit": "Distinct from SOFTSWISS."
+  },
+  {
+    "id": "credit_games_global_game_distribution",
+    "provider": "Games Global",
+    "role": "game_distribution",
+    "kind": "credit",
+    "pattern": "Games Global",
+    "source": "https://gamesglobal.com/Studios",
+    "limit": "A studio network is not a single game author."
+  },
+  {
+    "id": "credit_kambi_vendor_only",
+    "provider": "Kambi",
+    "role": "vendor_only",
+    "kind": "credit",
+    "pattern": "Kambi",
+    "source": "https://www.kambi.com/news-insights/resources/news/kambi-reveals-expanded-product-suite-becoming-the-home-of-premium-sports-betting-solutions-kambi/",
+    "limit": "May refer to odds, UI or an engine. Resolve role separately."
+  },
+  {
+    "id": "credit_altenar_vendor_only",
+    "provider": "Altenar",
+    "role": "vendor_only",
+    "kind": "credit",
+    "pattern": "Altenar",
+    "source": "https://altenar.com/blog/sportsbook-features-guide-bet-mentor/",
+    "limit": "May be a widget rather than a sportsbook."
+  },
+  {
+    "id": "credit_betby_vendor_only",
+    "provider": "BETBY",
+    "role": "vendor_only",
+    "kind": "credit",
+    "pattern": "BETBY",
+    "source": "https://site.betby.com/blog/betby-accelerates-polish-expansion-with-major-lebull-partnership/",
+    "limit": "Request current product-level confirmation."
+  },
+  {
+    "id": "fast_track_rewards",
+    "provider": "Fast Track",
+    "role": "gamification",
+    "kind": "asset",
+    "pattern": "crm-lib.fasttrack-solutions.com/wc/rewards-main.umd.cjs",
+    "source": "https://www.fasttrack.ai/en/resources/integration/channels/on-site-notifications-and-rich-inbox/front-end-implementation",
+    "limit": "Fast Track Rewards web component; distinguishes rewards/gamification from basic onsite messaging. Do not infer inbox or campaign usage."
+  },
+  {
+    "id": "meta_pixel",
+    "provider": "Meta",
+    "role": "advertising_pixel",
+    "kind": "asset",
+    "pattern": "connect.facebook.net/en_US/fbevents.js",
+    "source": "https://developers.facebook.com/docs/meta-pixel/get-started",
+    "limit": "Meta Pixel client loader; do not retain pixel IDs or infer ad spend."
+  },
+  {
+    "id": "meta_pixel_config",
+    "provider": "Meta",
+    "role": "advertising_pixel",
+    "kind": "asset",
+    "pattern": "connect.facebook.net/signals/config/{segment}",
+    "source": "https://developers.facebook.com/docs/meta-pixel/get-started",
+    "limit": "Meta Pixel configuration asset; do not retain pixel IDs."
+  },
+  {
+    "id": "cloudflare_insights_beacon",
+    "provider": "Cloudflare",
+    "role": "web_analytics",
+    "kind": "path",
+    "source": "https://developers.cloudflare.com/web-analytics/",
+    "limit": "Cloudflare Web Analytics/RUM beacon (including versioned beacon paths); does not imply a customer relationship beyond observed delivery.",
+    "host": "static.cloudflareinsights.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "^/beacon\\.min\\.js(?:/.*)?$",
+    "sample": "https://static.cloudflareinsights.com/beacon.min.js"
+  },
+  {
+    "id": "cloudflare_rum",
+    "provider": "Cloudflare",
+    "role": "web_analytics",
+    "kind": "path",
+    "host": "cloudflareinsights.com",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "^/cdn-cgi/rum$",
+    "sample": "https://cloudflareinsights.com/cdn-cgi/rum",
+    "source": "https://developers.cloudflare.com/web-analytics/",
+    "limit": "Cloudflare Web Analytics/RUM endpoint; passive observation only."
+  },
+  {
+    "id": "doubleclick_collect",
+    "provider": "Google",
+    "role": "advertising_analytics",
+    "kind": "path",
+    "host": "stats.g.doubleclick.net",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "^/g/collect$",
+    "sample": "https://stats.g.doubleclick.net/g/collect",
+    "source": "https://support.google.com/analytics/answer/10759514",
+    "limit": "Google Analytics/Ads measurement endpoint; do not infer ad spend or campaign performance."
+  },
+  {
+    "id": "amusnet_jackpot_provider",
+    "provider": "Amusnet",
+    "role": "game_content",
+    "kind": "path",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^(?:/api/jackpots/egtinteractive(?:/.*)?$|/integrations/v2/slot/providers/egt/jackpot/?$|/assets/new-icons/jackpots/logos/egt\\.svg$|/assets/new-icons/jackpots/egt/|/widgets/jackpots[^/]*/assets/img/(?:[^/]*egt-interactive|egt-(?:vip-)?golden)[^/]*\\.(?:png|svg|webp)$)",
+    "sample": "https://promotion-proxy.betlive.com/api/Jackpots/EGTInteractive/",
+    "source": "https://www.amusnet.com/",
+    "limit": "First-party-proxied EGT/Amusnet jackpot API or branded jacket logo path; provider reference only, not game availability."
+  },
+  {
+    "id": "egt_digital_jackpot_provider",
+    "provider": "EGT Digital",
+    "role": "game_content",
+    "kind": "path",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^(?:/api/jackpots/egtdigital(?:/.*)?$|/integrations/v2/slot/providers/egt-digital/jackpot/?$|/assets/new-icons/jackpots/logos/egtDigital\\.webp$|/assets/new-icons/jackpots/egtDigital/|/widgets/jackpots[^/]*/assets/img/[^/]*egt-digital[^/]*\\.(?:png|svg|webp)$)",
+    "sample": "https://promotion-proxy.betlive.com/api/Jackpots/EGTDigital/cloverchance",
+    "source": "https://www.egt-digital.com/",
+    "limit": "First-party-proxied EGT Digital jackpot API or branded logo path; provider reference only, not game availability."
+  },
+  {
+    "id": "pragmatic_play_jackpot_provider",
+    "provider": "Pragmatic Play",
+    "role": "game_content",
+    "kind": "path",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^(?:/api/jackpots/pragmatic(?:/.*)?$|/integrations/v2/slot/providers/pragmatic/jackpot/?$|/assets/new-icons/jackpots/logos/pragmatic\\.svg$|/assets/new-icons/jackpots/pragmatic/|/widgets/jackpots[^/]*/assets/img/[^/]*pragmatic[^/]*\\.(?:png|svg|webp)$)",
+    "sample": "https://promotion-proxy.betlive.com/api/Jackpots/Pragmatic",
+    "source": "https://www.pragmaticplay.com/",
+    "limit": "First-party-proxied Pragmatic Play jackpot API or branded asset path; provider reference only, not game availability."
+  },
+  {
+    "id": "pateplay_jackpot_provider",
+    "provider": "Pateplay",
+    "role": "game_content",
+    "kind": "path",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^(?:/api/jackpots/pateplay(?:/.*)?$|/integrations/v2/slot/providers/pate-play/jackpot/?$|/assets/new-icons/jackpots/logos/patePlay\\.svg$|/widgets/jackpots[^/]*/assets/img/[^/]*pateplay[^/]*\\.(?:png|svg|webp)$)",
+    "sample": "https://promotion-proxy.betlive.com/api/Jackpots/Pateplay",
+    "source": "https://pateplay.com/",
+    "limit": "First-party-proxied Pateplay jackpot API or branded logo path; provider reference only, not game availability."
+  },
+  {
+    "id": "veriff_bundle",
+    "provider": "Veriff",
+    "role": "identity_kyc",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/node_modules_veriff[^/]*\\.js$",
+    "sample": "https://crocobet.com/node_modules_veriff_incontext-sdk_dist_index_esm_js.7bfa77b19a644789.js",
+    "source": "https://www.npmjs.com/package/@veriff/incontext-sdk",
+    "limit": "Bundled Veriff in-context SDK; identity verification reference, not proof of completed KYC."
+  },
+  {
+    "id": "sentry_bundle",
+    "provider": "Sentry",
+    "role": "error_monitoring",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/node_modules_sentry[^/]*\\.js$",
+    "sample": "https://crocobet.com/node_modules_sentry_angular_fesm2020_sentry-angular_mjs-_67971.dd8f61e9e44e4594.js",
+    "source": "https://docs.sentry.io/platforms/javascript/guides/angular/",
+    "limit": "Bundled Sentry Angular SDK; error monitoring reference only."
+  },
+  {
+    "id": "thumbmarkjs_bundle",
+    "provider": "ThumbmarkJS",
+    "role": "device_fingerprinting",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/node_modules_thumbmarkjs[^/]*\\.js$",
+    "sample": "https://crocobet.com/node_modules_thumbmarkjs_thumbmarkjs_dist_thumbmark_esm_js-_2c2e0.702a6a35399d777a.js",
+    "source": "https://www.npmjs.com/package/@thumbmarkjs/thumbmarkjs",
+    "limit": "Bundled ThumbmarkJS device fingerprinting SDK; not proof of anti-fraud policy or enforcement."
+  },
+  {
+    "id": "detectincognito_bundle",
+    "provider": "DetectIncognitoJS",
+    "role": "device_fingerprinting",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/node_modules_detectincognitojs[^/]*\\.js$",
+    "sample": "https://crocobet.com/node_modules_detectincognitojs_dist_detectIncognito_esm_js.68e8757b7a3f3cf2.js",
+    "source": "https://www.npmjs.com/package/detectincognitojs",
+    "limit": "Bundled incognito/device detection SDK; not proof of enforcement."
+  },
+  {
+    "id": "veriff_cdn",
+    "provider": "Veriff",
+    "role": "identity_kyc",
+    "kind": "asset",
+    "pattern": "cdn.veriff.me/incontext/js/{segment}/veriff.js",
+    "source": "https://www.npmjs.com/package/@veriff/incontext-sdk",
+    "limit": "Veriff in-context loader from CDN; identity verification reference, not proof of completed KYC."
+  },
+  {
+    "id": "hotjar_loader",
+    "provider": "Hotjar",
+    "role": "session_replay",
+    "kind": "path",
+    "host": "static.hotjar.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "^/c/hotjar-[0-9]+\\.js$",
+    "sample": "https://static.hotjar.com/c/hotjar-123456.js",
+    "source": "https://help.hotjar.com/hc/en-us/articles/115009335788-How-to-Install-the-Hotjar-Tracking-Code",
+    "limit": "Hotjar behavioral analytics/session-replay loader; passive observation only, not proof of consent or recordings."
+  },
+  {
+    "id": "exoclick_tag",
+    "provider": "ExoClick",
+    "role": "advertising_network",
+    "kind": "asset",
+    "pattern": "a.exoclick.com/tag_gen.js",
+    "source": "https://www.exoclick.com/",
+    "limit": "ExoClick ad-network tag; do not infer ad spend, traffic source or partnership."
+  },
+  {
+    "id": "exoclick_syndication",
+    "provider": "ExoClick",
+    "role": "advertising_network",
+    "kind": "path",
+    "host": "syndication.exoclick.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "^/tag\\.php$",
+    "sample": "https://syndication.exoclick.com/tag.php",
+    "source": "https://www.exoclick.com/",
+    "limit": "ExoClick syndication tag endpoint; do not infer ad spend or partnership."
+  },
+  {
+    "id": "google_ads_pagead",
+    "provider": "Google",
+    "role": "advertising_analytics",
+    "kind": "path",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/pagead/(?:conversion(?:\\.js)?|1p-conversion|viewthroughconversion)(?:/.*)?$",
+    "sample": "https://www.googleadservices.com/pagead/conversion/123456/",
+    "source": "https://support.google.com/google-ads/answer/6095821",
+    "limit": "Google Ads conversion/remarketing endpoint; do not infer ad spend or campaign performance."
+  },
+  {
+    "id": "doubleclick_ad_collect",
+    "provider": "Google",
+    "role": "advertising_analytics",
+    "kind": "path",
+    "host": "ad.doubleclick.net",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "^/ccm/s/collect$",
+    "sample": "https://ad.doubleclick.net/ccm/s/collect",
+    "source": "https://support.google.com/analytics/answer/10759514",
+    "limit": "DoubleClick/Google Ads measurement endpoint; passive observation only."
+  },
+  {
+    "id": "cio_cdp_snippet",
+    "provider": "Customer.io",
+    "role": "web_tracking",
+    "kind": "path",
+    "host": "cdp.customer.io",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "^/v1/analytics-js/snippet/[^/]+/analytics\\.min\\.js$",
+    "sample": "https://cdp.customer.io/v1/analytics-js/snippet/demo/analytics.min.js",
+    "source": "https://docs.customer.io/integrations/data-in/connections/javascript/js-source-proxy/",
+    "limit": "Customer.io CDP analytics snippet; do not retain workspace IDs or infer campaign usage."
+  },
+  {
+    "id": "livespins_sdk",
+    "provider": "LiveSpins",
+    "role": "live_casino",
+    "kind": "asset",
+    "pattern": "assets.livespins.com/sdk/js/livespins.js",
+    "source": "https://www.livespins.com/",
+    "limit": "LiveSpins SDK loader; streaming/live-casino reference only, not proof of live integration."
+  },
+  {
+    "id": "gist_web_sdk",
+    "provider": "Gist",
+    "role": "onsite_messaging",
+    "kind": "path",
+    "host": "consumer.cloud.gist.build",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "^/api/v4/users$",
+    "sample": "https://consumer.cloud.gist.build/api/v4/users",
+    "source": "https://docs.getgist.com/",
+    "limit": "Gist messaging SDK endpoint; passive observation only."
+  },
+  {
+    "id": "contentsquare_script",
+    "provider": "Contentsquare",
+    "role": "session_replay",
+    "kind": "path",
+    "host": "t.contentsquare.net",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "^/uxa/[^/]+\\.js$",
+    "sample": "https://t.contentsquare.net/uxa/demo.js",
+    "source": "https://contentsquare.com/",
+    "limit": "Contentsquare experience analytics/session-replay script; not proof of consent or recordings."
+  },
+  {
+    "id": "posthog_proxy_assets",
+    "provider": "PostHog",
+    "role": "product_analytics",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/app-api/ph/static/[^/]+\\.js$",
+    "sample": "https://www.cloudbet.com/app-api/ph/static/surveys.js",
+    "source": "https://posthog.com/docs/advanced/proxy/nextjs",
+    "limit": "Proxied PostHog static scripts; product analytics/surveys reference only, not proof of experiment adoption."
+  },
+  {
+    "id": "posthog_proxy_config",
+    "provider": "PostHog",
+    "role": "product_analytics",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/app-api/ph/array/phc_[^/]+/config\\.js$",
+    "sample": "https://www.cloudbet.com/app-api/ph/array/phc_demo/config.js",
+    "source": "https://posthog.com/docs/advanced/proxy/nextjs",
+    "limit": "Proxied PostHog project config; do not retain project token."
+  },
+  {
+    "id": "posthog_proxy_flags",
+    "provider": "PostHog",
+    "role": "feature_flags",
+    "kind": "path",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/app-api/ph/flags/?$",
+    "sample": "https://www.cloudbet.com/app-api/ph/flags/",
+    "source": "https://posthog.com/docs/advanced/proxy/nextjs",
+    "limit": "Proxied PostHog flags endpoint; aborted/non-successful responses are excluded."
+  },
+  {
+    "id": "vercel_speed_insights",
+    "provider": "Vercel",
+    "role": "performance_monitoring",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/_vercel/speed-insights/script\\.js$",
+    "sample": "https://www.cloudbet.com/_vercel/speed-insights/script.js",
+    "source": "https://vercel.com/docs/speed-insights/quickstart",
+    "limit": "Vercel Speed Insights instrumentation; suggests Vercel integration, not full hosting proof."
+  },
+  {
+    "id": "joystick_combine",
+    "provider": "Joystick",
+    "role": "remote_config",
+    "kind": "path",
+    "host": "api.getjoystick.com",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "^/api/v1/combine/?$",
+    "sample": "https://api.getjoystick.com/api/v1/combine/",
+    "source": "https://docs.getjoystick.com/",
+    "limit": "Remote config/personalization API; query payload not retained."
+  },
+  {
+    "id": "algolia_search",
+    "provider": "Algolia",
+    "role": "search",
+    "kind": "path",
+    "host_suffix": [
+      ".algolia.net",
+      ".algolianet.com"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "^/1/indexes(?:/.*)?$",
+    "sample": "https://demo.algolia.net/1/indexes/demo/query",
+    "source": "https://www.algolia.com/doc/",
+    "limit": "Algolia search/index API; no index names or query content retained."
+  },
+  {
+    "id": "cloudinary_media",
+    "provider": "Cloudinary",
+    "role": "media_cdn",
+    "kind": "path",
+    "host_suffix": ".cloudinary.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "^/[^/]+/(?:image|video|raw)/upload/.*",
+    "sample": "https://res.cloudinary.com/demo/image/upload/sample.png",
+    "source": "https://cloudinary.com/documentation",
+    "limit": "Cloudinary media CDN/dynamic transformations; passive observation only."
+  },
+  {
+    "id": "swapped_payment_methods",
+    "provider": "Swapped",
+    "role": "crypto_onramp",
+    "kind": "path",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/app-api/swapped(?:/.*)?$",
+    "sample": "https://www.cloudbet.com/app-api/swapped/payment-methods",
+    "source": "https://www.swapped.com/",
+    "limit": "First-party Swapped payment endpoint; crypto on-ramp/payment integration reference only."
+  },
+  {
+    "id": "telegram_web_app",
+    "provider": "Telegram",
+    "role": "mini_app_auth",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/vendor/telegram-web-app\\.js$",
+    "sample": "https://www.cloudbet.com/vendor/telegram-web-app.js",
+    "source": "https://core.telegram.org/bots/webapps",
+    "limit": "Telegram WebApp SDK; Mini App/auth reference only."
+  },
+  {
+    "id": "endorphina_lobby_media",
+    "provider": "Endorphina",
+    "role": "game_content",
+    "kind": "path",
+    "host_suffix": ".cloudinary.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/[^/]+/image/upload/.*/casino-lobby-top/endorphina[ %_-].*",
+    "sample": "https://res.cloudinary.com/betengine/image/upload/f_auto,q_auto:good,dpr_auto,c_fill/casino-lobby-top/endorphina%20book_of_santa_2%20foreground.png",
+    "source": "https://endorphina.com/",
+    "limit": "Studio name in lobby media path; media reference only, not confirmed game integration."
+  },
+  {
+    "id": "pragmatic_play_lobby_media",
+    "provider": "Pragmatic Play",
+    "role": "game_content",
+    "kind": "path",
+    "host_suffix": ".cloudinary.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/[^/]+/image/upload/.*/(?:casino-lobby-top/pragmatic_play[ %_-]|Lobby%20Promo%20banners/big_bass_bonanza_1000_2_win).*",
+    "sample": "https://res.cloudinary.com/betengine/image/upload/f_auto,q_auto:good,dpr_auto,c_fill/casino-lobby-top/pragmatic_play%20sugar_megarush%20foreground.png",
+    "source": "https://www.pragmaticplay.com/",
+    "limit": "Studio/game name in lobby media path; media reference only, not confirmed game integration."
+  },
+  {
+    "id": "hacksaw_gaming_lobby_media",
+    "provider": "Hacksaw Gaming",
+    "role": "game_content",
+    "kind": "path",
+    "host_suffix": ".cloudinary.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/[^/]+/image/upload/.*/casino-lobby-top/hacksaw_gaming[ %_-].*",
+    "sample": "https://res.cloudinary.com/betengine/image/upload/f_auto,q_auto:good,dpr_auto,c_fill/casino-lobby-top/hacksaw_gaming%20le_gift_grabber%20foreground.png",
+    "source": "https://hacksawgaming.com/",
+    "limit": "Studio name in lobby media path; media reference only, not confirmed game integration."
+  },
+  {
+    "id": "cloudflare_trace",
+    "provider": "Cloudflare",
+    "role": "edge_trace",
+    "kind": "path",
+    "host": "crypto.cloudflare.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "^/cdn-cgi/trace$",
+    "sample": "https://crypto.cloudflare.com/cdn-cgi/trace",
+    "source": "https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/",
+    "limit": "Standard Cloudflare trace endpoint; no geo/trace data retained."
+  },
+  {
+    "id": "firebase_firestore",
+    "provider": "Firebase",
+    "role": "realtime_database",
+    "kind": "path",
+    "host": "firestore.googleapis.com",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "^/google\\.firestore\\.v1\\.Firestore/Listen/channel$",
+    "sample": "https://firestore.googleapis.com/google.firestore.v1.Firestore/Listen/channel",
+    "source": "https://firebase.google.com/docs/firestore",
+    "limit": "Firestore realtime listener; no project/database identifiers retained."
+  },
+  {
+    "id": "evolution_lobby_media",
+    "provider": "Evolution",
+    "role": "game_content",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^.*?(?:providers/logos/evolution\\.svg|games/evolution-).*$",
+    "sample": "https://cdn.prmbt.cloud/providers/logos/evolution.svg",
+    "source": "https://www.evolution.com/",
+    "limit": "Studio logo/game media path; reference only, not confirmed game integration."
+  },
+  {
+    "id": "pragmatic_play_lobby_media_primebet",
+    "provider": "Pragmatic Play",
+    "role": "game_content",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^.*?(?:providers/logos/pragmatic-play\\.svg|games/pragmaticplay(?:live)?-).*$",
+    "sample": "https://cdn.prmbt.cloud/providers/logos/pragmatic-play.svg",
+    "source": "https://www.pragmaticplay.com/",
+    "limit": "Studio logo/game media path; reference only, not confirmed game integration."
+  },
+  {
+    "id": "play_n_go_lobby_media",
+    "provider": "Play'n GO",
+    "role": "game_content",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^.*?providers/logos/play-n-go\\.svg.*$",
+    "sample": "https://cdn.prmbt.cloud/providers/logos/play-n-go.svg",
+    "source": "https://www.playngo.com/",
+    "limit": "Studio logo path; reference only, not confirmed game integration."
+  },
+  {
+    "id": "nolimit_city_lobby_media",
+    "provider": "Nolimit City",
+    "role": "game_content",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^.*?(?:providers/logos/nolimit-city\\.svg|games/nolimitcity-).*$",
+    "sample": "https://cdn.prmbt.cloud/providers/logos/nolimit-city.svg",
+    "source": "https://www.nolimitcity.com/",
+    "limit": "Studio logo/game media path; reference only, not confirmed game integration."
+  },
+  {
+    "id": "hacksaw_gaming_lobby_media_primebet",
+    "provider": "Hacksaw Gaming",
+    "role": "game_content",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^.*?(?:providers/logos/hacksaw-gaming\\.svg|games/hacksawgaming-).*$",
+    "sample": "https://cdn.prmbt.cloud/providers/logos/hacksaw-gaming.svg",
+    "source": "https://hacksawgaming.com/",
+    "limit": "Studio logo/game media path; reference only, not confirmed game integration."
+  },
+  {
+    "id": "bgaming_lobby_media",
+    "provider": "BGaming",
+    "role": "game_content",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^.*?providers/logos/bgaming\\.svg.*$",
+    "sample": "https://cdn.prmbt.cloud/providers/logos/bgaming.svg",
+    "source": "https://bgaming.com/",
+    "limit": "Studio logo path; reference only, not confirmed game integration."
+  },
+  {
+    "id": "novomatic_lobby_media",
+    "provider": "Novomatic",
+    "role": "game_content",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^.*?(?:providers/logos/novomatic\\.svg|games/novomatic-).*$",
+    "sample": "https://cdn.prmbt.cloud/providers/logos/novomatic.svg",
+    "source": "https://www.novomatic.com/",
+    "limit": "Studio logo/game media path; reference only, not confirmed game integration."
+  },
+  {
+    "id": "blueprint_gaming_lobby_media",
+    "provider": "Blueprint Gaming",
+    "role": "game_content",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^.*?providers/logos/blueprint-gaming\\.svg.*$",
+    "sample": "https://cdn.prmbt.cloud/providers/logos/blueprint-gaming.svg",
+    "source": "https://www.blueprintgaming.com/",
+    "limit": "Studio logo path; reference only, not confirmed game integration."
+  },
+  {
+    "id": "big_time_gaming_lobby_media",
+    "provider": "Big Time Gaming",
+    "role": "game_content",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^.*?games/bigtimegaming-.*$",
+    "sample": "https://cdn.prmbt.cloud/cdn-cgi/image/format=webp,width=360,fit=contain,sharpen=1/games/bigtimegaming-monopolymoney-portrait-fade.jpg",
+    "source": "https://bigtimegaming.com/",
+    "limit": "Studio game media path; reference only, not confirmed game integration."
+  },
+  {
+    "id": "iconic21_lobby_media",
+    "provider": "Iconic21",
+    "role": "game_content",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^.*?games/iconic21-.*$",
+    "sample": "https://cdn.prmbt.cloud/cdn-cgi/image/format=webp,width=360,fit=contain,sharpen=1/games/iconic21-liveroulette-portrait-fade.jpg",
+    "source": "https://www.iconic21.com/",
+    "limit": "Studio game media path; reference only, not confirmed game integration."
+  },
+  {
+    "id": "maxbet_platform_data",
+    "provider": "Maxbet",
+    "role": "platform",
+    "kind": "path",
+    "host_suffix": "maxbet.io",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^(?:/catalog|/config/.*|/lobbies/.*|/api/highlights)$",
+    "sample": "https://data.maxbet.io/catalog",
+    "source": "https://maxbet.io/",
+    "limit": "Maxbet platform data/config/lobby endpoint; suggests white-label or shared platform dependency, requires review."
+  },
+  {
+    "id": "bidr_conversion",
+    "provider": "Bidr",
+    "role": "conversion_tracking",
+    "kind": "path",
+    "host": "cnv.event.prod.bidr.io",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "^/log/cnv$",
+    "sample": "https://cnv.event.prod.bidr.io/log/cnv",
+    "source": "https://bidr.io/",
+    "limit": "Conversion-tracking endpoint; do not infer ad spend or campaign ownership."
+  },
+  {
+    "id": "netent_lobby_media",
+    "provider": "NetEnt",
+    "role": "game_content",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^.*?games/netent-.*$",
+    "sample": "https://cdn.prmbt.cloud/cdn-cgi/image/format=webp,width=360,fit=contain,sharpen=1/games/netent-twister-portrait-fade.jpg",
+    "source": "https://games.evolution.com/netent-slots/",
+    "limit": "Studio game media path; reference only, not confirmed game integration."
+  },
+  {
+    "id": "wicked_games_lobby_media",
+    "provider": "Wicked Games",
+    "role": "game_content",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^.*?games/wicked-.*$",
+    "sample": "https://cdn.prmbt.cloud/cdn-cgi/image/format=webp,width=360,fit=contain,sharpen=1/games/wicked-warwhores-portrait-fade.jpg",
+    "source": "https://www.wickedgames.com/",
+    "limit": "Studio game media path; reference only, not confirmed game integration."
+  },
+  {
+    "id": "cloudflare_turnstile_bundle",
+    "provider": "Cloudflare",
+    "role": "bot_protection",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^(?:.*/)?turnstile(?:[-.][^/]*)?\\.js$",
+    "sample": "https://primebet.link/assets/turnstile-CmJpTgdI.js",
+    "source": "https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/",
+    "limit": "Bundled Cloudflare Turnstile client script; anti-bot/CAPTCHA reference only."
+  },
+  {
+    "id": "maxbet_betpanda_template",
+    "provider": "Maxbet",
+    "role": "platform",
+    "kind": "path",
+    "host_suffix": ".cloudfront.net",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/betpanda2/.*$",
+    "sample": "https://d3ec3n7kizfkuy.cloudfront.net/betpanda2/slots_bar_b654ef0c21_fcca9d72f4.svg",
+    "source": "https://maxbet.io/",
+    "limit": "Shared betpanda2 frontend template path observed on CloudFront; suggests shared Maxbet white-label asset infrastructure with Betpanda, requires review."
+  },
+  {
+    "id": "tiktok_pixel",
+    "provider": "TikTok",
+    "role": "advertising_pixel",
+    "kind": "path",
+    "host": "analytics.tiktok.com",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/(?:i18n/pixel|api/v2/pixel)(?:/.*)?$",
+    "sample": "https://analytics.tiktok.com/i18n/pixel/events.js",
+    "source": "https://business-api.tiktok.com/portal/docs?id=1739585180686338",
+    "limit": "TikTok Pixel scripts/events API; do not retain pixel IDs or infer ad spend."
+  },
+  {
+    "id": "clarity_script",
+    "provider": "Microsoft Clarity",
+    "role": "session_replay",
+    "kind": "path",
+    "host_suffix": "clarity.ms",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/(?:tag/.*|[^/]+/clarity\\.js)$",
+    "sample": "https://scripts.clarity.ms/0.8.82-beta/clarity.js",
+    "source": "https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-setup",
+    "limit": "Microsoft Clarity tag/script loader; behavior analytics reference only."
+  },
+  {
+    "id": "clarity_collect",
+    "provider": "Microsoft Clarity",
+    "role": "session_replay",
+    "kind": "path",
+    "host_suffix": "clarity.ms",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/(?:collect|c\\.gif)$",
+    "sample": "https://r.clarity.ms/collect",
+    "source": "https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-setup",
+    "limit": "Microsoft Clarity collection endpoint; aborted/non-successful responses are excluded."
+  },
+  {
+    "id": "microsoft_ads_bing",
+    "provider": "Microsoft Advertising",
+    "role": "advertising_analytics",
+    "kind": "path",
+    "host_suffix": [
+      "bing.com",
+      "bing.net"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/(?:bat\\.js|p/action/.*|action(?:p)?/.*)$",
+    "sample": "https://bat.bing.com/bat.js",
+    "source": "https://help.ads.microsoft.com/",
+    "limit": "Microsoft Advertising UET tag/tracking endpoint; do not infer ad spend or campaign ownership."
+  },
+  {
+    "id": "snapchat_pixel",
+    "provider": "Snapchat",
+    "role": "advertising_pixel",
+    "kind": "path",
+    "host_suffix": [
+      "snapchat.com",
+      "sc-static.net"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/(?:scevent\\.min\\.js|cm/i|p|config/rs/.*)$",
+    "sample": "https://sc-static.net/scevent.min.js",
+    "source": "https://businesshelp.snapchat.com/s/article/snap-pixel-about",
+    "limit": "Snapchat Pixel scripts/tracking endpoint; passive observation only."
+  },
+  {
+    "id": "fullstory_sdk",
+    "provider": "FullStory",
+    "role": "session_replay",
+    "kind": "path",
+    "host_suffix": ".fullstory.com",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/(?:s/fs\\.js|s/settings/.*|rec/page)$",
+    "sample": "https://edge.eu1.fullstory.com/s/fs.js",
+    "source": "https://help.fullstory.com/hc/en-us/articles/360020623194-Install-FullStory-for-web",
+    "limit": "FullStory web SDK/session replay endpoint; not proof of consent or recordings."
+  },
+  {
+    "id": "salesforce_embedded",
+    "provider": "Salesforce",
+    "role": "customer_support",
+    "kind": "path",
+    "host_suffix": [
+      "salesforce-scrt.com",
+      "my.site.com"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/(?:embeddedservice/.*|eswwebchat[^/]*/.*)$",
+    "sample": "https://maxbet.my.salesforce-scrt.com/embeddedservice/v1/embedded-service-config",
+    "source": "https://developer.salesforce.com/docs/service/embedded-service/overview",
+    "limit": "Salesforce Embedded Service/chat assets; support tooling reference only."
+  },
+  {
+    "id": "sprinklr_livechat",
+    "provider": "Sprinklr",
+    "role": "customer_support",
+    "kind": "path",
+    "host": "prod3-live-chat.sprinklr.com",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/api/livechat/.*$",
+    "sample": "https://prod3-live-chat.sprinklr.com/api/livechat/handshake/widget/demo",
+    "source": "https://www.sprinklr.com/",
+    "limit": "Sprinklr live chat API reference; aborted handshake gives reference-only evidence."
+  },
+  {
+    "id": "incode_onboarding",
+    "provider": "Incode",
+    "role": "identity_kyc",
+    "kind": "path",
+    "host": "sdk.incode.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/sdk/onboarding-.*\\.js$",
+    "sample": "https://sdk.incode.com/sdk/onBoarding-1.61.1.js",
+    "source": "https://developer.incode.com/",
+    "limit": "Incode onboarding/KYC SDK script; identity verification reference only."
+  },
+  {
+    "id": "oddin_esports_script",
+    "provider": "Oddin.gg",
+    "role": "odds_feed",
+    "kind": "path",
+    "host": "bifrost.oddin.gg",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/script\\.js$",
+    "sample": "https://bifrost.oddin.gg/script.js",
+    "source": "https://oddin.gg/",
+    "limit": "Oddin.gg esports betting script; odds/data widget reference only."
+  },
+  {
+    "id": "postaffiliatepro_script",
+    "provider": "PostAffiliatePro",
+    "role": "affiliate_tracking",
+    "kind": "path",
+    "host_suffix": ".postaffiliatepro.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/scripts/.*$",
+    "sample": "https://demo.postaffiliatepro.com/scripts/demo",
+    "source": "https://support.postaffiliatepro.com/",
+    "limit": "PostAffiliatePro tracking script; affiliate-program reference only."
+  },
+  {
+    "id": "clickguard_pulse",
+    "provider": "ClickGuard",
+    "role": "click_fraud_protection",
+    "kind": "path",
+    "host": "pulse.clickguard.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/s/[^/]+/[^/]+$",
+    "sample": "https://pulse.clickguard.com/s/demo/demo",
+    "source": "https://www.clickguard.com/",
+    "limit": "ClickGuard click-fraud pulse script; fraud protection reference only."
+  },
+  {
+    "id": "bidswitch_sync",
+    "provider": "BidSwitch",
+    "role": "advertising_network",
+    "kind": "path",
+    "host": "x.bidswitch.net",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/sync(?:d)?/?$",
+    "sample": "https://x.bidswitch.net/sync",
+    "source": "https://www.bidswitch.com/",
+    "limit": "BidSwitch programmatic sync endpoint; do not infer ad spend or campaign ownership."
+  },
+  {
+    "id": "iconvert_tag",
+    "provider": "Iconvert",
+    "role": "conversion_tracking",
+    "kind": "path",
+    "host": "cdn.iconvert.network",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/code/[^/]+\\.js$",
+    "sample": "https://cdn.iconvert.network/code/demo.js",
+    "source": "https://iconvert.network/",
+    "limit": "Iconvert conversion-tracking script; passive observation only."
+  },
+  {
+    "id": "i18nexus_translations",
+    "provider": "i18nexus",
+    "role": "localization",
+    "kind": "path",
+    "host": "api.i18nexus.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/project_resources/translations/.*$",
+    "sample": "https://api.i18nexus.com/project_resources/translations/en/default.json",
+    "source": "https://i18nexus.com/",
+    "limit": "i18nexus localization resource API; localization service reference only."
+  },
+  {
+    "id": "betsfactory_widget",
+    "provider": "BetsFactory",
+    "role": "game_content",
+    "kind": "path",
+    "host_suffix": "betsfactory.net",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/rngapi/widgetcontent[^/]*/.*$",
+    "sample": "https://amazon.betsfactory.net/RNGAPI/WidgetContent_v2/magicwin/",
+    "source": "https://www.betsfactory.net/",
+    "limit": "BetsFactory RNG widget content endpoint; game-content reference only."
+  },
+  {
+    "id": "asx_payment_widget",
+    "provider": "ASX Gateway",
+    "role": "payment_ui",
+    "kind": "path",
+    "host": "asxgw.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/js/integrated/payment\\.[^/]*\\.js$",
+    "sample": "https://asxgw.com/js/integrated/payment.1.3.min.js",
+    "source": "https://asxgw.com/",
+    "limit": "Integrated payment widget script; payment UI reference only, not transaction evidence."
+  },
+  {
+    "id": "sportradar_ads_tracker",
+    "provider": "Sportradar",
+    "role": "sports_data",
+    "kind": "path",
+    "host_suffix": ".ads.sportradar.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/dist/.*\\.js$",
+    "sample": "https://tracker.ads.sportradar.com/dist/tracker.js",
+    "source": "https://www.sportradar.com/",
+    "limit": "Sportradar tracker/tag-manager script; sports data reference only, no ORAKO inference."
+  },
+  {
+    "id": "twitter_ads_pixel",
+    "provider": "X (Twitter)",
+    "role": "advertising_pixel",
+    "kind": "asset",
+    "pattern": "static.ads-twitter.com/uwt.js",
+    "source": "https://business.x.com/en/help/campaign-setup/campaign-targeting/audience-targeting/tailored-audiences-from-web",
+    "limit": "X/Twitter Ads pixel loader; do not retain transaction IDs or infer ad spend."
+  },
+  {
+    "id": "twitter_ads_event",
+    "provider": "X (Twitter)",
+    "role": "advertising_pixel",
+    "kind": "path",
+    "host_suffix": [
+      "twitter.com",
+      "t.co"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/(?:1/)?i/adsct$",
+    "sample": "https://analytics.twitter.com/i/adsct",
+    "source": "https://business.x.com/en/help/campaign-setup/campaign-targeting/audience-targeting/tailored-audiences-from-web",
+    "limit": "X/Twitter Ads conversion event endpoint; passive observation only."
+  },
+  {
+    "id": "sprinklr_chat_widget",
+    "provider": "Sprinklr",
+    "role": "customer_support",
+    "kind": "asset",
+    "pattern": "prod3-live-chat.sprinklr.com/api/livechat/handshake/widget/{segment}",
+    "source": "https://www.sprinklr.com/",
+    "limit": "Sprinklr live-chat widget handshake reference; aborted API calls are excluded separately."
+  },
+  {
+    "id": "google_sgtm_first_party",
+    "provider": "Google",
+    "role": "tag_container",
+    "kind": "path",
+    "host_prefix": "gtm.",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/(?:gtm\\.js|g/collect|_/set_cookie|_/service_worker/.*/sw(?:_iframe)?\\.js|_/service_worker/.*/sw_iframe\\.html)$",
+    "sample": "https://gtm.maxbet.rs/g/collect",
+    "source": "https://developers.google.com/tag-platform/tag-manager/server-side/intro",
+    "limit": "First-party server-side GTM host/endpoints; do not infer container configuration or ad spend."
+  },
+  {
+    "id": "meta_capi_param_builder",
+    "provider": "Meta",
+    "role": "advertising_pixel",
+    "kind": "path",
+    "host": "cdn.jsdelivr.net",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/npm/meta-capi-param-builder-clientjs/.*$",
+    "sample": "https://cdn.jsdelivr.net/npm/meta-capi-param-builder-clientjs/dist/clientParamBuilder.bundle.js",
+    "source": "https://developers.facebook.com/docs/marketing-api/conversions-api/parameters",
+    "limit": "Meta Conversions API parameter-builder helper; supports CAPI setup, not proof of events sent."
+  },
+  {
+    "id": "salesforce_sandbox_chaticon",
+    "provider": "Salesforce",
+    "role": "customer_support",
+    "kind": "path",
+    "host_suffix": ".sandbox.my.site.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/resource/[^/]+/chaticon$",
+    "sample": "https://demo.sandbox.my.site.com/resource/123/ChatIcon",
+    "source": "https://developer.salesforce.com/docs/service/embedded-service/overview",
+    "limit": "Salesforce sandbox/developer-site chat icon observed in production; possible dev-asset leak, requires review."
+  },
+  {
+    "id": "datadog_rum",
+    "provider": "Datadog",
+    "role": "rum_observability",
+    "kind": "path",
+    "host_suffix": [
+      "datadoghq.eu",
+      "datadoghq.com"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/api/v2/rum(?:/.*)?$",
+    "sample": "https://browser-intake-datadoghq.eu/api/v2/rum",
+    "source": "https://docs.datadoghq.com/real_user_monitoring/",
+    "limit": "Datadog RUM telemetry endpoint; observability reference only, no session data retained."
+  },
+  {
+    "id": "vwo_experimentation",
+    "provider": "VWO",
+    "role": "experimentation",
+    "kind": "path",
+    "host_suffix": "visualwebsiteoptimizer.com",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/(?:server-side/.*|(?:eu\\d+/)?events/.*)$",
+    "sample": "https://dev.visualwebsiteoptimizer.com/server-side/v2-settings",
+    "source": "https://vwo.com/docs/",
+    "limit": "VWO experimentation/analytics endpoints; passive observation only, no variant data retained."
+  },
+  {
+    "id": "contentstack_cdn",
+    "provider": "Contentstack",
+    "role": "headless_cms",
+    "kind": "path",
+    "host_suffix": "contentstack.com",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/v3/content_types/.*$",
+    "sample": "https://eu-cdn.contentstack.com/v3/content_types/homepage_banner/entries/",
+    "source": "https://www.contentstack.com/docs/",
+    "limit": "Contentstack headless CMS content API; content data not retained."
+  },
+  {
+    "id": "flagsmith_api",
+    "provider": "Flagsmith",
+    "role": "feature_flags",
+    "kind": "path",
+    "host": "edge.api.flagsmith.com",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/api/v1/identities/",
+    "sample": "https://edge.api.flagsmith.com/api/v1/identities/",
+    "source": "https://docs.flagsmith.com/",
+    "limit": "Flagsmith feature-flag/identity API; passive observation only."
+  },
+  {
+    "id": "frosmo_site",
+    "provider": "Frosmo",
+    "role": "personalization",
+    "kind": "path",
+    "host_suffix": ".cloudfront.net",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/(?:frosmo\\.easy\\.js|sites/[^/]+\\.js)$",
+    "sample": "https://d2wzl9lnvjz3bh.cloudfront.net/frosmo.easy.js",
+    "source": "https://www.frosmo.com/",
+    "limit": "Frosmo personalization/site script; passive observation only."
+  },
+  {
+    "id": "thetradedesk_adsrvr",
+    "provider": "The Trade Desk",
+    "role": "advertising_analytics",
+    "kind": "path",
+    "host_suffix": ".adsrvr.org",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^(?:/(?:js/)?up_loader[^/]*\\.js|/track/.*)$",
+    "sample": "https://js.adsrvr.org/up_loader.1.1.0.js",
+    "source": "https://www.thetradedesk.com/",
+    "limit": "The Trade Desk/adsrvr pixel and loader endpoints; do not infer ad spend."
+  },
+  {
+    "id": "liftdsp_pixel",
+    "provider": "LiftDSP",
+    "role": "advertising_analytics",
+    "kind": "path",
+    "host_suffix": "liftdsp.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^(?:/smartpixel-[^/]*\\.js|/[0-9a-f-]+\\.json)$",
+    "sample": "https://track.liftdsp.com/smartpixel-meta-2.6.7.js",
+    "source": "https://liftdsp.com/",
+    "limit": "LiftDSP tracking pixel/config asset; passive observation only."
+  },
+  {
+    "id": "match2one_tracking",
+    "provider": "Match2One",
+    "role": "advertising_analytics",
+    "kind": "path",
+    "host_suffix": "match2one.net",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/tracking/.*$",
+    "sample": "https://cdn0.match2one.net/tracking/m2oe.js",
+    "source": "https://www.match2one.com/",
+    "limit": "Match2One tracking script; do not infer campaign performance."
+  },
+  {
+    "id": "inpref_personalization",
+    "provider": "Inpref",
+    "role": "personalization",
+    "kind": "path",
+    "host_suffix": "inpref.com",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/(?:location|messageApi|optimizerApi)$",
+    "sample": "https://inpref.com/optimizerApi",
+    "source": "https://inpref.com/",
+    "limit": "Inpref personalization/optimizer endpoints; passive observation only."
+  },
+  {
+    "id": "cga_license_seal",
+    "provider": "Curaçao Gaming Authority",
+    "role": "licensing_authority",
+    "kind": "path",
+    "host": "cga.cw",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/register/seal/.*$",
+    "sample": "https://cga.cw/register/seal/OGL/2024/687/0427.svg",
+    "source": "https://cga.cw/",
+    "limit": "Curaçao Gaming Authority seal asset reference; does not verify license status or scope."
+  },
+  {
+    "id": "lottielab_animation",
+    "provider": "LottieLab",
+    "role": "animation",
+    "kind": "path",
+    "host": "cdn.lottielab.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/l/.*$",
+    "sample": "https://cdn.lottielab.com/l/8xpQFV6xkzEYLL.html",
+    "source": "https://www.lottielab.com/",
+    "limit": "LottieLab animation asset; frontend media/tooling reference only."
+  },
+  {
+    "id": "thrilltech_jackpot",
+    "provider": "ThrillTech",
+    "role": "jackpot_provider",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/api/thrilltech-jackpot/.*$",
+    "sample": "https://roobet.com/api/thrilltech-jackpot/v1/thrillpots/instances/source/roobet-jackpot/brand/roobet:roobet",
+    "source": "https://www.thrilltech.com/",
+    "limit": "ThrillTech jackpot API endpoint under first-party path; jackpot/game-content reference only."
+  },
+  {
+    "id": "aws_api_gateway",
+    "provider": "Amazon Web Services",
+    "role": "cloud_api",
+    "kind": "path",
+    "host_suffix": ".amazonaws.com",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/production/streams/[^/]+/record$",
+    "sample": "https://demo.execute-api.eu-west-1.amazonaws.com/production/streams/demo/record",
+    "source": "https://docs.aws.amazon.com/apigateway/",
+    "limit": "AWS API Gateway streaming/record endpoint; cloud infrastructure reference only."
+  }
+]

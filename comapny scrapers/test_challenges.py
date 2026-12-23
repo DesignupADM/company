@@ -1,0 +1,48 @@
+import unittest
+from unittest.mock import Mock
+
+from scrapy import Request
+from scrapy.http import HtmlResponse, Response
+
+from company_scrapers.challenges import ChallengeDetected, ChallengeMiddleware
+
+
+class ChallengeTests(unittest.TestCase):
+    def setUp(self):
+        self.middleware = ChallengeMiddleware(Mock())
+        self.request = Request("https://example.org/")
+
+    def test_blocked(self):
+        url = self.request.url
+        for response in (
+            Response(url, headers={"cf-mitigated": "challenge"}),
+            HtmlResponse(url, body=b"<title>Verify you are human</title>"),
+            HtmlResponse(url, status=503, body=b'<div class="cf-turnstile"></div>'),
+            HtmlResponse(url, status=403, body=b'<div class="g-recaptcha"></div>'),
+            HtmlResponse(
+                url,
+                status=403,
+                body=b'<iframe src="https://countryblock.example/"></iframe>',
+            ),
+            HtmlResponse(
+                url,
+                status=403,
+                body=(
+                    b"<title>403</title><p>Due to regulatory requirements "
+                    b"Example.com is not available in your country</p>"
+                ),
+            ),
+        ):
+            with self.assertRaises(ChallengeDetected):
+                self.middleware.process_response(self.request, response)
+        self.assertEqual(self.middleware.stats.inc_value.call_count, 6)
+
+    def test_pass_through(self):
+        url = self.request.url
+        for response in (
+            Response(url),
+            HtmlResponse(url, status=429, body=b"Slow down"),
+            HtmlResponse(url, body=b'<form><div class="g-recaptcha"></div></form>'),
+        ):
+            self.assertIs(self.middleware.process_response(self.request, response), response)
+        self.middleware.stats.inc_value.assert_not_called()

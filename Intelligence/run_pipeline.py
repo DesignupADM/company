@@ -1,0 +1,278 @@
+"""Main pipeline entry point — Orchestrator for the three-stage pipeline.
+
+Stage 1 (Trigger/Orchestrator): Receives (company_name, domain) and creates
+the artifact directories.
+
+Stage 2 (Collection): Calls Scrapy via runners.scrapy_runner to populate
+data/<domain>/raw/ with .har, .html, dns_*.json, items_*.json files.
+
+Stage 3 (Analysis): Runs each enabled analyzer module in Intelligence/analyzers/
+against data/<domain>/raw/ and saves per-analyzer results into
+data/<domain>/analysis/. Then merges them into final_report.json.
+
+Typical usage:
+    from Intelligence.run_pipeline import run_pipeline
+    run_pipeline(company_name="Acme Corp", domain="acme.com")
+"""
+import json
+import logging
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from Intelligence.analyzers import (
+    tech_stack_analyze,
+    dns_infra_analyze,
+    seo_content_analyze,
+    igaming_stack_analyze,
+    network_summary_analyze,
+)
+from Intelligence.ai_summary import run_ai_summary
+from Intelligence.runners.infra_runner import collect_infrastructure
+from Intelligence.runners.scrapy_runner import run_scrapy
+from Intelligence.report_builder import build_final_report
+
+logger = logging.getLogger(__name__)
+
+# Default enabled analyzers
+DEFAULT_ANALYZERS = [
+    "tech_stack",
+    "dns_infra",
+    "seo_content",
+    "igaming_stack",
+    "network_summary",
+]
+
+# ---------------------------------------------------------------------------
+# Pipeline core
+# ---------------------------------------------------------------------------
+
+
+def run_pipeline(
+    company_name: str,
+    domain: str,
+    raw_dir: Optional[Path] = None,
+    analyzers: Optional[List[str]] = None,
+    run_scrapy_first: bool = True,
+    analysis_dir: Optional[Path] = None,
+    collect_infra: bool = True,
+    run_ai_analysis: bool = True,
+) -> Dict[str, Any]:
+    """Run the full three-stage pipeline for a single company/domain.
+
+    Args:
+        company_name: Human-readable company name.
+        domain: The domain to analyze (e.g. "example.com").
+        raw_dir: Path to data/<domain>/raw/. If None, auto-generates
+            Path("data/{domain}/raw").
+        analyzers: List of analyzer names to run from DEFAULT_ANALYZERS.
+            If None, uses DEFAULT_ANALYZERS.
+        run_scrapy_first: If True (default), runs Scrapy collection first,
+            then analysis. If False, skips Scrapy and assumes raw_dir already
+            contains artifacts.
+        analysis_dir: Path to data/<domain>/analysis/. Defaults to the
+            ``analysis`` sibling directory of ``raw_dir``.
+
+    Returns:
+        The final combined report dict (same as final_report.json contents).
+    """
+    if analyzers is None:
+        analyzers = DEFAULT_ANALYZERS
+
+    # Resolve raw_dir
+    if raw_dir is None:
+        raw_dir = Path(f"data/{domain}/raw")
+    raw_dir = raw_dir.resolve()
+
+    # Resolve analysis_dir (sibling of raw_dir by default)
+    analysis_dir = (Path(analysis_dir) if analysis_dir is not None else raw_dir.parent / "analysis").resolve()
+
+    logger.info("=== Pipeline run: %s / %s ===", company_name, domain)
+    logger.info("  raw_dir: %s", raw_dir)
+    logger.info("  analysis_dir: %s", analysis_dir)
+    logger.info("  enabled analyzers: %s", analyzers)
+
+    # Stage 1 & 2: Ensure directories and optionally run Scrapy
+    if run_scrapy_first:
+        logger.info("Stage 1-2: Running Scrapy collection...")
+        scrapy_result = run_scrapy(
+            company_name=company_name,
+            domain=domain,
+            raw_dir=raw_dir,
+            spider_name="company",
+        )
+        if not scrapy_result["success"]:
+            logger.warning(
+                "Scrapy collection had issues: %s",
+                scrapy_result.get("message", "unknown error"),
+            )
+        else:
+            logger.info(
+                "Scrapy collection completed. Captured %d files.",
+                len(scrapy_result.get("captured_files", [])),
+            )
+
+    # Stage 2b: Collect public DNS/TLS infrastructure metadata.
+    if collect_infra:
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        logger.info("Stage 2b: Collecting DNS/TLS infrastructure...")
+        infra_collection = collect_infrastructure(domain, raw_dir)
+        logger.info(
+            "Infrastructure collection: dns=%s tls=%s errors=%s",
+            infra_collection.get("dns_file"),
+            infra_collection.get("tls_file"),
+            infra_collection.get("errors"),
+        )
+
+    # Ensure raw_dir has something to analyze
+    if not list(raw_dir.glob("*")):
+        logger.warning(
+            "raw_dir %s is empty after Scrapy run — "
+            "check that the spider wrote files correctly.",
+            raw_dir,
+        )
+
+    # Stage 3: Run analyzers
+    analyzer_results: Dict[str, Dict[str, Any]] = {}
+    for analyzer_name in analyzers:
+        logger.info("Running analyzer: %s", analyzer_name)
+        try:
+            if analyzer_name == "tech_stack":
+                result = tech_stack_analyze(raw_dir)
+                analyzer_results["tech_stack"] = result
+
+            elif analyzer_name == "dns_infra":
+                result = dns_infra_analyze(raw_dir)
+                analyzer_results["dns_infra"] = result
+
+            elif analyzer_name == "seo_content":
+                result = seo_content_analyze(raw_dir)
+                analyzer_results["seo_content"] = result
+
+            elif analyzer_name == "igaming_stack":
+                result = igaming_stack_analyze(raw_dir, analysis_dir=analysis_dir)
+                analyzer_results["igaming_stack"] = result
+
+            elif analyzer_name == "network_summary":
+                result = network_summary_analyze(raw_dir)
+                analyzer_results["network_summary"] = result
+
+            else:
+                logger.warning("Unknown analyzer: %s, skipping", analyzer_name)
+
+            # Persist each analyzer output next to the final report.
+            if analyzer_name in analyzer_results:
+                analysis_dir.mkdir(parents=True, exist_ok=True)
+                with open(analysis_dir / f"{analyzer_name}.json", "w", encoding="utf-8") as f:
+                    json.dump(analyzer_results[analyzer_name], f, indent=2, default=str)
+
+        except Exception as e:
+            logger.exception("Analyzer %s failed", analyzer_name)
+            analyzer_results[analyzer_name] = {
+                "error": str(e),
+                "detected_technologies": [],
+            }
+
+    # Stage 4: Build final report
+    logger.info("Stage 4: Building final report...")
+    final_report = build_final_report(
+        domain=domain,
+        analyzer_results=analyzer_results,
+        output_path=analysis_dir / "final_report.json",
+    )
+
+    # Stage 5: DeepSeek AI summary from derived report only (no raw HTML/HAR).
+    if run_ai_analysis:
+        logger.info("Stage 5: Running DeepSeek company-intelligence summary...")
+        ai_metadata = run_ai_summary(
+            final_report,
+            analysis_dir,
+            company_name=company_name,
+        )
+        final_report["ai_analysis"] = ai_metadata
+        analysis_dir.mkdir(parents=True, exist_ok=True)
+        with open(analysis_dir / "final_report.json", "w", encoding="utf-8") as f:
+            json.dump(final_report, f, indent=2, default=str)
+        logger.info(
+            "AI summary status: %s (%s)",
+            ai_metadata.get("status"),
+            ai_metadata.get("reason"),
+        )
+
+    igaming = final_report.get("igaming_stack", {})
+    logger.info(
+        "Pipeline complete. Detected tech: %s, DNS infra: %s, SEO title: %s, "
+        "iGaming observations: %d",
+        final_report.get("tech_stack", {}).get("detected_technologies", []),
+        final_report.get("dns_infra", {}).get("infra", {}).get("has_mail_exchange", False),
+        final_report.get("seo_content", {}).get("page_title", ""),
+        len(igaming.get("findings", [])),
+    )
+
+    return final_report
+
+
+# ---------------------------------------------------------------------------
+# CLI entry point
+# ---------------------------------------------------------------------------
+
+if __name__ == "__main__":
+    """Allow running as: python -m Intelligence.run_pipeline <company> <domain>"""
+    import sys
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Run the three-stage pipeline")
+    parser.add_argument("company_name", help="Human-readable company name")
+    parser.add_argument("domain", help="Target domain (e.g. example.com)")
+    parser.add_argument(
+        "--no-scrapy",
+        action="store_true",
+        help="Skip Scrapy collection; assume raw/ already has artifacts",
+    )
+    parser.add_argument(
+        "--analyzers",
+        nargs="+",
+        choices=[
+            "tech_stack",
+            "dns_infra",
+            "seo_content",
+            "igaming_stack",
+            "network_summary",
+        ],
+        default=[
+            "tech_stack",
+            "dns_infra",
+            "seo_content",
+            "igaming_stack",
+            "network_summary",
+        ],
+        help="Analyzers to run (default: all)",
+    )
+    parser.add_argument(
+        "--raw-dir",
+        default=None,
+        help="Path to raw data directory (overrides data/<domain>/raw/)",
+    )
+    parser.add_argument(
+        "--no-infra",
+        action="store_true",
+        help="Skip DNS/TLS infrastructure collection",
+    )
+    parser.add_argument(
+        "--no-ai",
+        action="store_true",
+        help="Skip DeepSeek company-intelligence summary",
+    )
+
+    args = parser.parse_args()
+
+    result = run_pipeline(
+        company_name=args.company_name,
+        domain=args.domain,
+        raw_dir=Path(args.raw_dir) if args.raw_dir else None,
+        analyzers=args.analyzers,
+        run_scrapy_first=not args.no_scrapy,
+        collect_infra=not args.no_infra,
+        run_ai_analysis=not args.no_ai,
+    )
+
+    print(json.dumps(result, indent=2))

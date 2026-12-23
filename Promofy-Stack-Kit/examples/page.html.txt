@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><title>Fictional operator | Test</title>
+<script src="https://sdk.optimove.net/v2/websdk/"></script>
+<script>_smartico.init('fixture')</script></head>
+<body>
+<button onclick="_smartico.dp('dp:gf')">My challenges</button>
+<article data-game-title="Sweet Bonanza" data-game-provider="Pragmatic Play"></article>
+<article data-game-title="Gonzo’s Quest Megaways" data-game-provider="Red Tiger"></article>
+<div data-game-title="Aviator"></div>
+<footer>Powered by <a>GiG CoreX</a></footer>
+</body></html>

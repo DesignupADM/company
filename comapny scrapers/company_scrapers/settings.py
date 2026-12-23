@@ -1,0 +1,307 @@
+# Scrapy settings for company_scrapers project
+#
+# For simplicity, this file contains only settings considered important or
+# commonly used. You can find more settings consulting the documentation:
+#
+#     https://docs.scrapy.org/en/latest/topics/settings.html
+#     https://docs.scrapy.org/en/latest/topics/downloader-middleware.html
+#     https://docs.scrapy.org/en/latest/topics/spider-middleware.html
+
+BOT_NAME = "company_scrapers"
+
+import hashlib
+import json
+import logging
+import os
+import time
+from pathlib import Path
+
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
+_ENV_FILE = _PROJECT_ROOT / ".env"
+
+
+def _load_project_env(path: Path) -> None:
+    """Load KEY=VALUE pairs from the git-ignored project .env file."""
+    if os.environ.get("COMPANY_SCRAPERS_DISABLE_DOTENV"):
+        return
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        key, value = stripped.split("=", 1)
+        key = key.strip()
+        if not key:
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        os.environ.setdefault(key, value)
+
+
+_load_project_env(_ENV_FILE)
+
+SPIDER_MODULES = ["company_scrapers.spiders"]
+NEWSPIDER_MODULE = "company_scrapers.spiders"
+
+ADDONS = {}
+
+
+# Crawl responsibly by identifying yourself (and your website) on the user-agent
+#USER_AGENT = "company_scrapers (+http://www.yourdomain.com)"
+
+# Obey robots.txt rules
+ROBOTSTXT_OBEY = True
+
+# Concurrency and throttling settings
+#CONCURRENT_REQUESTS = 16
+CONCURRENT_REQUESTS_PER_DOMAIN = 2
+DOWNLOAD_DELAY = 1.5
+
+# Retry policy (Cloudflare challenges are handled separately by the middleware)
+RETRY_TIMES = 2
+RETRY_HTTP_CODES = [429, 500, 502, 503, 504]
+
+# Disable cookies (enabled by default)
+#COOKIES_ENABLED = False
+
+# Disable Telnet Console (enabled by default)
+#TELNETCONSOLE_ENABLED = False
+
+# Override the default request headers:
+#DEFAULT_REQUEST_HEADERS = {
+#    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+#    "Accept-Language": "en",
+#}
+
+# Enable or disable spider middlewares
+# See https://docs.scrapy.org/en/latest/topics/spider-middleware.html
+#SPIDER_MIDDLEWARES = {
+#    "company_scrapers.middlewares.CompanyScrapersSpiderMiddleware": 543,
+#}
+
+# Enable or disable downloader middlewares
+# See https://docs.scrapy.org/en/latest/topics/downloader-middleware.html
+#DOWNLOADER_MIDDLEWARES = {
+#    "company_scrapers.middlewares.CompanyScrapersDownloaderMiddleware": 543,
+#}
+
+# Enable or disable extensions
+# See https://docs.scrapy.org/en/latest/topics/extensions.html
+#EXTENSIONS = {
+#    "scrapy.extensions.telnet.TelnetConsole": None,
+#}
+
+# Configure item pipelines
+# See https://docs.scrapy.org/en/latest/topics/item-pipeline.html
+#ITEM_PIPELINES = {
+#    "company_scrapers.pipelines.CompanyScrapersPipeline": 300,
+#}
+
+# Enable and configure the AutoThrottle extension (disabled by default)
+# See https://docs.scrapy.org/en/latest/topics/autothrottle.html
+#AUTOTHROTTLE_ENABLED = True
+# The initial download delay
+#AUTOTHROTTLE_START_DELAY = 5
+# The maximum download delay to be set in case of high latencies
+#AUTOTHROTTLE_MAX_DELAY = 60
+# The average number of requests Scrapy should be sending in parallel to
+# each remote server
+#AUTOTHROTTLE_TARGET_CONCURRENCY = 1.0
+# Enable showing throttling stats for every response received:
+#AUTOTHROTTLE_DEBUG = False
+
+# Enable and configure HTTP caching (disabled by default)
+# See https://docs.scrapy.org/en/latest/topics/downloader-middleware.html#httpcache-middleware-settings
+#HTTPCACHE_ENABLED = True
+#HTTPCACHE_EXPIRATION_SECS = 0
+#HTTPCACHE_DIR = "httpcache"
+#HTTPCACHE_IGNORE_HTTP_CODES = []
+#HTTPCACHE_STORAGE = "scrapy.extensions.httpcache.FilesystemCacheStorage"
+
+# Set settings whose default value is deprecated to a future-proof value
+DOWNLOADER_MIDDLEWARE_RESPONSE_EXCEPTIONS = True
+FEED_EXPORT_ENCODING = "utf-8"
+FEED_MODE = "create"
+
+# ---------- Extensions ----------
+# Session health checks + HAR capture
+EXTENSIONS = {
+    "company_scrapers.extensions.SessionHealthExtension": 100,
+    "company_scrapers.extensions.HarCaptureExtension": 200,
+    "company_scrapers.extensions.NetworkHarExtension": 300,
+}
+
+# Full browser network HAR (Playwright) — enabled by default for every domain
+NETWORK_HAR_ENABLED = True
+NETWORK_HAR_DIR = "har_captures"
+NETWORK_HAR_HEADLESS = True
+NETWORK_HAR_WAIT_MS = 3000
+NETWORK_HAR_SCROLL = True
+NETWORK_HAR_MAX_CONCURRENCY = 1  # simultaneous Chromium captures
+NETWORK_HAR_CLOSE_TIMEOUT = 120  # seconds to wait for captures on shutdown
+
+# Session health check interval (minutes)
+SESSION_HEALTH_CHECK_INTERVAL = 30
+
+# HAR Capture Extension Configuration
+# Captures HTML and HAR (HTTP Archive) files for network analysis
+HAR_CAPTURE_ENABLED = True  # Enable/disable HAR capture
+HAR_CAPTURE_DIR = "har_captures"  # Directory to save capture files
+HAR_CAPTURE_ALL = False  # Capture all responses (not just specified status codes)
+HAR_CAPTURE_STATUS_CODES = ["200", "403", "429", "503"]  # Status codes to capture
+HAR_CAPTURE_ASYNC = True  # Write files off the event loop in a small thread pool
+HAR_CAPTURE_SAMPLE_RATE = 1.0  # 0.0-1.0 fraction of eligible responses to capture
+
+# ---------- Cloudflare Session Middleware ----------
+# Order matters: CloudflareSessionMiddleware must run after
+# any proxy/middleware that sets request.meta["proxy"]
+# Note: ChallengeMiddleware is intentionally not registered here — the
+# CloudflareSessionMiddleware handles challenge detection itself, and running
+# both caused double `challenge/blocked` counting / conflicting retries.
+DOWNLOADER_MIDDLEWARES = {
+    # Must run before HttpCompressionMiddleware (590) in request order so it
+    # sees the decompressed response body during process_response.
+    "company_scrapers.middlewares.CloudflareSessionMiddleware": 580,
+}
+
+# Maximum automatic retries when a Cloudflare challenge is encountered.
+# After this many retries, the request is left failed (spider can handle).
+CF_MAX_RETRIES = 1
+
+# Optional out-of-band session refresh hook, called as hook(domain) in a
+# background thread when a challenge invalidates a session. It should either
+# return a session dict or write the session file itself (e.g. via the
+# Playwright export script / external solver). Dotted path or callable.
+# CF_REFRESH_HOOK = "myproject.solvers.refresh_session"
+
+# Circuit breaker: after this many consecutive challenges pause the domain.
+CF_DOMAIN_PAUSE_THRESHOLD = 5
+CF_DOMAIN_PAUSE_SECONDS = 900  # 15 minutes
+
+# Session store settings.
+# SESSION_DIR = None uses the default `session_store_data/` next to the package.
+SESSION_DIR = None
+# Session store TTL in seconds (24h default).
+SESSION_TTL_SECONDS = 86400
+
+# If True, the middleware will attempt a one-time solve/export when no session exists.
+# Set to False for production where you manage sessions externally (e.g. pre-exported).
+AUTO_SOLVE_FIRST_REQUEST = False
+
+# ---------- Politeness & Resilience ----------
+AUTOTHROTTLE_ENABLED = True
+AUTOTHROTTLE_START_DELAY = 1
+AUTOTHROTTLE_MAX_DELAY = 10
+
+# ---------- Proxy Configuration ----------
+# Webshare sticky proxy endpoints (comma-separated in env,
+# format: http://user:pass@ip:port). Credentials are NOT hardcoded here.
+def _parse_webshare_proxy_lines(text: str) -> list[str]:
+    proxies: list[str] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "://" in line:
+            proxies.append(line)
+            continue
+        parts = line.split(":")
+        if len(parts) >= 4:
+            ip, port, username, password = parts[:4]
+            proxies.append(f"http://{username}:{password}@{ip}:{port}")
+    return proxies
+
+
+def _url_hash(url: str) -> str:
+    return hashlib.sha256(url.encode("utf-8")).hexdigest()
+
+
+def _read_proxy_cache(path: Path, url: str) -> list[str]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    if not isinstance(data, dict) or data.get("url_hash") != _url_hash(url):
+        return []
+    proxies = data.get("proxies")
+    if isinstance(proxies, list) and proxies and all(
+        isinstance(proxy, str) and proxy for proxy in proxies
+    ):
+        return proxies
+    return []
+
+
+def _write_proxy_cache(path: Path, url: str, proxies: list[str]) -> None:
+    try:
+        path.write_text(
+            json.dumps({"url_hash": _url_hash(url), "saved_at": time.time(), "proxies": proxies}),
+            encoding="utf-8",
+        )
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+WEBSHARE_STICKY_PROXIES = [
+    p.strip()
+    for p in os.environ.get("WEBSHARE_STICKY_PROXIES", "").split(",")
+    if p.strip()
+]
+WEBSHARE_PROXY_LIST_URL = os.environ.get("WEBSHARE_PROXY_LIST_URL", "").strip()
+WEBSHARE_PROXY_CACHE = _PROJECT_ROOT / ".webshare_proxies.json"
+
+if not WEBSHARE_STICKY_PROXIES and WEBSHARE_PROXY_LIST_URL:
+    WEBSHARE_STICKY_PROXIES = _read_proxy_cache(
+        WEBSHARE_PROXY_CACHE, WEBSHARE_PROXY_LIST_URL
+    )
+    if not WEBSHARE_STICKY_PROXIES:
+        try:
+            import requests
+
+            _response = requests.get(WEBSHARE_PROXY_LIST_URL, timeout=15)
+            _response.raise_for_status()
+            WEBSHARE_STICKY_PROXIES = _parse_webshare_proxy_lines(_response.text)
+            if WEBSHARE_STICKY_PROXIES:
+                _write_proxy_cache(
+                    WEBSHARE_PROXY_CACHE,
+                    WEBSHARE_PROXY_LIST_URL,
+                    WEBSHARE_STICKY_PROXIES,
+                )
+            else:
+                logging.getLogger(__name__).warning(
+                    "Webshare proxy list response contained no proxies"
+                )
+        except Exception as exc:  # noqa: BLE001 - never log credentials/URL
+            logging.getLogger(__name__).warning(
+                "Failed to load Webshare proxy list (%s)", type(exc).__name__
+            )
+
+# Optional: automatically download the proxy list from the Webshare API.
+WEB_SHARE_API_PLAN_ID = os.environ.get("WEB_SHARE_API_PLAN_ID", "15287159")
+# WEB_SHARE_API_USERNAME = "direct"
+
+# ---------- Browserless browser fallback (BAP) ----------
+# When a Cloudflare challenge survives retries and a token is configured,
+# open the page in a Browserless-hosted browser (BAP), solve the challenge,
+# and return its HTML to the Scrapy spider. Uses Browserless's own IP (no
+# Webshare proxy), since free/limited plans reject externalProxyServer.
+BROWSERLESS_TOKEN = os.environ.get("BROWSERLESS_TOKEN", "")
+BROWSERLESS_ENDPOINT = os.environ.get(
+    "BROWSERLESS_ENDPOINT", "wss://production-sfo.browserless.io/chromium/bql"
+)
+BROWSERLESS_BROWSER_FALLBACK_ENABLED = bool(BROWSERLESS_TOKEN)
+BROWSERLESS_FETCH_TIMEOUT_MS = 180000
+BROWSERLESS_SOLVE_TYPE = "cloudflare"
+BROWSERLESS_SOLVE_TIMEOUT_MS = 90000
+BROWSERLESS_WAIT_TIMEOUT = 60
+
+# ---------- Fingerprint / Fingerprint consistency ----------
+# These values override session values if set, useful for testing or fixed-identity runs.
+# FIXED_USER_AGENT = ""                    # If set, every request gets this UA
+# FIXED_VIEWPORT = {"width": 1920, "height": 1080}  # If set, viewport fingerprint
+
+# Inspect decompressed responses before RetryMiddleware handles HTTP errors.

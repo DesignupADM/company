@@ -1,0 +1,104 @@
+"""Report builder — merges analyzer outputs into a single final report.
+
+Takes the per-analyzer result dicts and combines them into a structured
+final_report.json under data/<domain>/analysis/.
+
+Expected analyzer output format (each returns a dict from analyze(raw_dir)):
+  - tech_stack:     {"detected_technologies": [...], "signals": {...}}
+  - dns_infra:      {"records": {...}, "infra": {...}}
+  - seo_content:    {"page_title": str, "headings": {...}, "meta": {...}, ...}
+  - igaming_stack:  {"findings": [...], "provider_summary": {...}, ...}
+"""
+import json
+import logging
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List
+
+logger = logging.getLogger(__name__)
+
+
+def build_final_report(
+    domain: str,
+    analyzer_results: Dict[str, Dict[str, Any]],
+    output_path: Path,
+) -> Dict[str, Any]:
+    """Merge analyzer outputs into a single final report dict.
+
+    Args:
+        domain: The domain being analyzed (e.g. "example.com").
+        analyzer_results: Dict mapping analyzer name -> analyzer output dict.
+            Expected keys: "tech_stack", "dns_infra", "seo_content".
+        output_path: Path to write the final_report.json.
+
+    Returns:
+        The combined report dict written to output_path.
+    """
+    report: Dict[str, Any] = {
+        "domain": domain,
+        "tech_stack": {},
+        "dns_infra": {},
+        "seo_content": {},
+        "igaming_stack": {},
+        "network_summary": {},
+        "ai_analysis": {},
+        "metadata": {
+            "analyzers_run": list(analyzer_results.keys()),
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+        },
+    }
+
+    # Per-analyzer merging
+    if "tech_stack" in analyzer_results:
+        ts = analyzer_results["tech_stack"]
+        report["tech_stack"] = {
+            "detected_technologies": ts.get("detected_technologies", []),
+            "signals": ts.get("signals", {}),
+        }
+
+    if "dns_infra" in analyzer_results:
+        di = analyzer_results["dns_infra"]
+        report["dns_infra"] = di
+
+    if "seo_content" in analyzer_results:
+        sc = analyzer_results["seo_content"]
+        report["seo_content"] = {
+            "page_title": sc.get("page_title", ""),
+            "headings": sc.get("headings", {}),
+            "meta": sc.get("meta", {}),
+            "og_tags": sc.get("og_tags", {}),
+            "twitter_cards": sc.get("twitter_cards", {}),
+            "json_ld": sc.get("json_ld", []),
+        }
+
+    if "igaming_stack" in analyzer_results:
+        report["igaming_stack"] = analyzer_results["igaming_stack"]
+
+    if "network_summary" in analyzer_results:
+        report["network_summary"] = analyzer_results["network_summary"]
+
+    if "ai_analysis" in analyzer_results:
+        report["ai_analysis"] = analyzer_results["ai_analysis"]
+
+    # Write the report
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(output_path, "w", encoding="utf-8") as f:
+        json.dump(report, f, indent=2, default=str)
+
+    logger.info("Final report written to %s", output_path)
+    return report
+
+
+def merge_analyzer_outputs(analyzer_results: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    """Convenience: merge analyzer dicts without domain context (no file writing).
+
+    Useful for quick inspections or API responses.
+    """
+    report: Dict[str, Any] = {
+        "metadata": {
+            "analyzers_run": list(analyzer_results.keys()),
+        }
+    }
+    for name, result in analyzer_results.items():
+        report[name] = result
+    return report

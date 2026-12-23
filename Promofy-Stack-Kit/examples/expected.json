@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "coverage": {
+    "scope": "casino",
+    "registry": "62153da302479ba7",
+    "restricted": false,
+    "html_processed": true,
+    "har": {
+      "total_entries": 4,
+      "entries_considered": 4,
+      "unscoped_entries": 0
+    },
+    "catalogue_records": 4
+  },
+  "warnings": [
+    "asset_not_successful"
+  ],
+  "excluded_assets": {
+    "fast_track": [
+      "asset_not_successful"
+    ]
+  },
+  "conflicting_pairs": [],
+  "findings": [
+    {
+      "provider": "GiG",
+      "component": "pam",
+      "state": "attribution_text",
+      "signals": [
+        {
+          "rule": "credit_gig_pam",
+          "observations": [
+            "credit"
+          ]
+        }
+      ],
+      "review_required": true
+    },
+    {
+      "provider": "Optimove",
+      "component": "engagement_sdk",
+      "state": "asset_delivered",
+      "signals": [
+        {
+          "rule": "opti",
+          "observations": [
+            "script_response",
+            "script_tag"
+          ]
+        }
+      ],
+      "review_required": true
+    },
+    {
+      "provider": "Play'n GO",
+      "component": "game_content",
+      "state": "catalogue_pair",
+      "signals": [
+        {
+          "rule": "studio_play_n_go",
+          "observations": [
+            "public_listing_supplier"
+          ]
+        },
+        {
+          "rule": "title_reactoonz",
+          "observations": [
+            "public_listing_paired_title"
+          ]
+        }
+      ],
+      "review_required": true
+    },
+    {
+      "provider": "Pragmatic Play",
+      "component": "game_content",
+      "state": "catalogue_pair",
+      "signals": [
+        {
+          "rule": "studio_pragmatic_play",
+          "observations": [
+            "dom_supplier"
+          ]
+        },
+        {
+          "rule": "title_sweet_bonanza",
+          "observations": [
+            "dom_paired_title"
+          ]
+        }
+      ],
+      "review_required": true
+    },
+    {
+      "provider": "Red Tiger",
+      "component": "game_content",
+      "state": "catalogue_pair",
+      "signals": [
+        {
+          "rule": "studio_red_tiger",
+          "observations": [
+            "dom_supplier"
+          ]
+        },
+        {
+          "rule": "title_gonzo_s_quest_megaways",
+          "observations": [
+            "dom_paired_title"
+          ]
+        }
+      ],
+      "review_required": true
+    },
+    {
+      "provider": "SPRIBE",
+      "component": "game_content",
+      "state": "title_hint",
+      "signals": [
+        {
+          "rule": "title_aviator",
+          "observations": [
+            "dom_title"
+          ]
+        }
+      ],
+      "review_required": true
+    },
+    {
+      "provider": "Smartico",
+      "component": "engagement_sdk",
+      "state": "reference_only",
+      "signals": [
+        {
+          "rule": "sm_init",
+          "observations": [
+            "inline_reference"
+          ]
+        }
+      ],
+      "review_required": true
+    },
+    {
+      "provider": "Smartico",
+      "component": "gamification",
+      "state": "reference_only",
+      "signals": [
+        {
+          "rule": "sm_gf",
+          "observations": [
+            "button_command"
+          ]
+        }
+      ],
+      "review_required": true
+    },
+    {
+      "provider": "Sportradar",
+      "component": "sports_widget",
+      "state": "asset_delivered",
+      "signals": [
+        {
+          "rule": "sr",
+          "observations": [
+            "script_response"
+          ]
+        }
+      ],
+      "review_required": true
+    }
+  ],
+  "primary_providers": {}
+}

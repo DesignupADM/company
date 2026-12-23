@@ -1,0 +1,251 @@
+# Company Intelligence Platform
+
+An evidence-first pipeline for researching iGaming operators and their websites:
+
+```text
+Scrapy collection -> DNS/TLS infrastructure -> deterministic analyzers
+    -> sanitized network summary -> DeepSeek company profile (.txt)
+```
+
+The system is designed to answer **what technologies and vendors are publicly
+observable on a company website**, preserve the strength of that evidence, and
+produce a concise, reviewable company profile without sending raw captures to an
+AI model.
+
+## Direction and design principles
+
+1. **Per-company isolation** — every domain gets its own
+   `data/<domain>/raw/` and `data/<domain>/analysis/` tree. Captures, outputs
+   and history stay together and can be re-analyzed independently.
+2. **Raw evidence vs derived results** — HTML, HAR, TXT summaries and DNS/TLS
+   metadata stay under `raw/`. Only derived JSON and the final AI profile are
+   written under `analysis/`.
+3. **Deterministic first** — iGaming stack matching (L1–L3) is rule-based,
+   offline and AI-free. Same input and registry produce the same result.
+4. **Conservative evidence states** — observations are classified as
+   `asset_delivered`, `asset_revalidated`, `endpoint_observed`,
+   `redirect_followed`, `reference_only`, `untyped_response`,
+   `catalogue_pair`, `supplier_label`, `filter_label`, `title_hint` or
+   `attribution_text`. No finding is treated as a confirmed commercial
+   partnership; all observations are flagged for review.
+5. **AI sees derived data only** — DeepSeek receives a projected, bounded digest
+   of analyzer output. Raw HTML/HAR, headers, cookies, request bodies, secrets
+   and noisy signal blobs are excluded.
+6. **Failures are explicit** — challenge/geo-restricted captures become
+   `incomplete` / `access_restricted`; failed/aborted requests (`-1`, 4xx/5xx)
+   and excluded rules are reported with fixed reason codes rather than hidden.
+7. **Extensible detection registry** — rules live in JSON and support host
+   assets, path/endpoint regexes with host/method constraints, bundle and
+   first-party API paths, inline JS, markup, credits, studio labels and game
+   title hints. The human-readable CSV is generated from the same JSON.
+
+## Architecture
+
+### 1. Scrapy collection — `comapny scrapers/`
+
+- Persistent **`company`** spider in
+  `company_scrapers/spiders/company.py`.
+  - Accepts `domain`, `company_name`, `start_url`/`url`, `scheme` via spider
+    args or settings (`DOMAIN`, `COMPANY_NAME`, `COMPANY_START_URL`, ...).
+  - Crawls the homepage plus up to `COMPANY_MAX_SCOPED_PAGES` same-site links
+    matching `casino`, `sports`, `promotions`, `loyalty`, `terms`.
+  - Uses the existing session, Cloudflare, Browserless and HAR infrastructure.
+- **Session / anti-block flow**
+  - `CloudflareSessionMiddleware` handles stored domain sessions, sticky
+    Webshare proxies, Cloudflare challenges, age gates and country/geo/
+    regulatory restriction pages.
+  - Sticky proxy selection is kept per domain; blocked requests rotate to the
+    next configured proxy before falling back.
+  - Optional Browserless BAP fallback.
+- **Capture extensions**
+  - `HarCaptureExtension`: per-page `.har` + `.html` files.
+  - `NetworkHarExtension`: Playwright full-network `network_<domain>.har`,
+    `.html` and `.txt` request summary using the selected proxy.
+- **Defaults vs pipeline**
+  - Standalone Scrapy runs write to `har_captures/`.
+  - The Intelligence pipeline overrides capture directories to
+    `data/<domain>/raw/`.
+- **HAR summaries**
+  - `scripts/har_to_txt.py` converts both standard HAR logs and single-entry
+    HarCapture HARs to request-summary `.txt` files.
+
+### 2. Infrastructure collection — `Intelligence/runners/infra_runner.py`
+
+Collects public metadata only:
+
+- DNS-over-HTTPS: `A`, `AAAA`, `MX`, `TXT`, `NS`, `CNAME`, `_dmarc`
+  -> `raw/dns_<domain>.json`
+- TLS handshake metadata (protocol, cipher, issuer, subject, validity, SAN)
+  -> `raw/tls_<domain>.json`
+
+The `dns_infra` analyzer summarizes mail providers (e.g. Microsoft 365),
+nameserver/DNS providers, IP addresses, SPF/DMARC and TLS posture. Collection
+errors are isolated so the rest of the pipeline still runs.
+
+### 3. Deterministic analyzers — `Intelligence/analyzers/`
+
+| Analyzer | Output |
+|---|---|
+| `tech_stack` | Detected technologies from HAR headers, script URLs, inline scripts, HTML markers and HAR request paths (e.g. Next.js, Webflow, Angular, NgRx, RTK Query, Module Federation, Lottie, Swiper, Video.js, Google Maps). No full HTML stored in signals. |
+| `dns_infra` | Normalized DNS records, provider hints, SPF/DMARC status, IPs and TLS summary. |
+| `seo_content` | Page titles, headings, meta tags, Open Graph, Twitter cards and JSON-LD. |
+| `igaming_stack` | Promofy evidence engine results: findings, provider summary, evidence states, review queue, history comparison and warnings. |
+| `network_summary` | Sanitized host-level counts, status/MIME distribution, aborted count and failed/aborted request paths. No successful URL paths, query strings, headers or bodies. |
+
+**Current iGaming registry:** `Promofy-Stack-Kit/stack_evidence/rules.json`
+with **269 rules / 137 providers** (hash `62153da302479ba7`). See
+`Intelligence/IGAMING_ANALYSIS.md` and `Promofy-Stack-Kit/` for evidence
+semantics.
+
+### 4. DeepSeek company profile — `Intelligence/ai_summary.py`
+
+- Sends only a projected digest of the final derived report (company/domain,
+  SEO summary, detected technologies, DNS/TLS summary, sanitized network
+  observations, iGaming findings/provider summary, exclusions/warnings and
+  limitations).
+- Default model: `deepseek-chat`; optional `DEEPSEEK_MODEL` /
+  `DEEPSEEK_API_BASE`.
+- Writes:
+  - `analysis/company_intelligence.txt` — structured plain-text profile with
+    sections: Company Snapshot, Website and SEO, Technology Stack, iGaming Stack
+    Evidence, Infrastructure, Evidence Gaps and Limitations, Review Next Actions.
+  - `analysis/ai_analysis.json` — provider/model/status/usage/input digest.
+- If `DEEPSEEK_API_KEY` is missing, the pipeline completes and records
+  `status: "skipped"`, `reason: "missing_api_key"`; it does not fail.
+
+## Repository layout
+
+```text
+Intelligence/
+  run_pipeline.py          # orchestrator and CLI
+  ai_summary.py            # DeepSeek summary stage
+  report_builder.py        # final_report.json assembly
+  analyzers/               # tech_stack, dns_infra, seo_content, igaming_stack, network_summary
+  runners/                 # scrapy_runner.py, infra_runner.py
+  tests/
+  PIPELINE.md
+  IGAMING_ANALYSIS.md
+
+comapny scrapers/
+  company_scrapers/
+    spiders/company.py     # persistent company spider
+    settings.py            # env loading, proxy list/cache, middleware order
+    middlewares.py         # sessions, proxies, challenges/geo-blocks, Browserless fallback
+    challenges.py          # challenge/geo/age detection
+    session_store.py       # per-domain sticky proxy & rotation state
+    network_har.py         # Playwright full-network HAR + har_to_txt
+    extensions/            # HAR/network/session extensions
+  scripts/har_to_txt.py
+  README.md
+
+Promofy-Stack-Kit/
+  stack_evidence/rules.json            # canonical 256-rule registry
+  stack_evidence/detector.py           # evidence engine
+  stack_evidence/har.py                # streaming HAR metadata + redirect fields
+  Promofy-Stack-Indicators.csv         # generated analyst view
+  build_registry.py                    # regenerate CSV from JSON
+  tests/
+  Promofy-Detection-Guide.md
+
+data/<domain>/
+  raw/       # HTML, HAR, network.txt, DNS/TLS JSON, items JSON
+  analysis/  # per-analyzer JSON, final_report.json, company_intelligence.txt,
+             # ai_analysis.json, history/igaming_stack/*.json
+```
+
+## Configuration and secrets
+
+Secrets are kept in git-ignored `.env` files (mode `600`, never committed):
+
+`comapny scrapers/.env` (or project-root `.env` for AI loader):
+
+```bash
+WEBSHARE_PROXY_LIST_URL=https://proxy.webshare.io/api/v2/proxy/list/download/...
+BROWSERLESS_TOKEN=...
+DEEPSEEK_API_KEY=...
+# optional:
+DEEPSEEK_MODEL=deepseek-chat
+DEEPSEEK_API_BASE=https://api.deepseek.com
+# optional direct proxy override:
+# WEBSHARE_STICKY_PROXIES=http://user:pass@ip:port,...
+```
+
+- `company_scrapers/settings.py` loads the scraper `.env`, downloads the
+  Webshare list when needed, and caches proxies in git-ignored
+  `.webshare_proxies.json` (mode `600`).
+- `Intelligence/ai_summary.py` loads `.env` from the project root first, then
+  `comapny scrapers/.env`.
+- Never commit `.env`, `.webshare_proxies.json` or raw captures.
+
+## Usage
+
+```bash
+# Full run: scrape, DNS/TLS, deterministic analysis, DeepSeek summary
+PYTHONPATH=. python3 -m Intelligence.run_pipeline "Company Name" example.com
+
+# Analyze existing raw/ captures again (no new scrape)
+PYTHONPATH=. python3 -m Intelligence.run_pipeline "Company Name" example.com --no-scrapy
+
+# Skip optional stages
+PYTHONPATH=. python3 -m Intelligence.run_pipeline "Company" example.com --no-infra --no-ai
+```
+
+The pipeline writes:
+
+```text
+data/<domain>/analysis/<analyzer>.json
+data/<domain>/analysis/final_report.json
+data/<domain>/analysis/company_intelligence.txt   # when DeepSeek key is present
+data/<domain>/analysis/ai_analysis.json
+data/<domain>/analysis/history/igaming_stack/<timestamp>.json
+```
+
+## Adding or updating detection rules
+
+1. Edit `Promofy-Stack-Kit/stack_evidence/rules.json`.
+   - Use `"kind": "asset"` for exact host/path assets.
+   - Use `"kind": "path"` with regex path matching and optional
+     `host`, `host_suffix`, `host_prefix`, `methods` constraints for endpoints,
+     bundles and first-party proxied APIs.
+   - Use existing `call`, `pair`, `package`, `command`, `element`, `attribute`,
+     `credit`, `studio` and `title` kinds for other evidence families.
+2. Rebuild the analyst CSV:
+
+```bash
+cd Promofy-Stack-Kit && python3 build_registry.py
+```
+
+3. Update the golden registry hash in `examples/expected.json` and any
+   documented registry counts.
+4. Run the complete test suites.
+
+## Tests
+
+```bash
+# Intelligence / pipeline / analyzers
+python3 -m unittest discover -s Intelligence/tests
+
+# Promofy rule engine (includes rule-by-rule + CSV consistency tests)
+cd Promofy-Stack-Kit && python3 -m unittest discover -s tests
+
+# Scrapy project (spider, middleware, HAR/TXT, session/proxy tests)
+cd "comapny scrapers" && .venv/bin/python -m unittest \
+  test_company_spider test_challenges test_session_system test_e2e_scrapy
+```
+
+## Operational notes and limitations
+
+- Some sites return country/regulatory restriction pages (e.g. HTTP 403 with
+  `not available in your country`); these are recorded as
+  `incomplete` / `access_restricted` and skipped rather than misclassified.
+- A working egress proxy in an allowed region may be required for those sites.
+- Aborted/no-response requests are represented as status `-1` and included in
+  `network_summary.failed_requests` / `aborted_request_count`; they are also
+  reconciled in the AI profile.
+- The system observes public assets and endpoint references only. It does not
+  execute third-party JS, replay traffic, probe infrastructure or establish
+  contractual relationships.
+- Registry matches are evidence, not proof: title hints and media-path hits are
+  intentionally weaker than delivered script assets.
+- Historical comparison only compares comparable completed, non-restricted
+  captures; missing components never count as automatic churn.

@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+
+# Runtime artifacts
+session_store_data/
+har_captures/
+*.log
+.env
+.webshare_proxies.json
