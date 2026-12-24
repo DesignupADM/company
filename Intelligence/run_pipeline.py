@@ -29,12 +29,29 @@ from Intelligence.analyzers import (
     igaming_stack_analyze,
     network_summary_analyze,
     exa_research_analyze,
+    contextual_evidence_analyze,
+    regulatory_analyze,
 )
 from Intelligence.ai_summary import run_ai_summary
 from Intelligence.runners.infra_runner import collect_infrastructure
-from Intelligence.runners.exa_runner import collect_exa_research
+from Intelligence.runners.exa_runner import (
+    collect_exa_research,
+    collect_exa_supplier_research,
+)
+from Intelligence.runners.regulatory_runner import collect_regulatory
 from Intelligence.runners.scrapy_runner import run_scrapy
 from Intelligence.report_builder import build_final_report
+from Intelligence.entity_resolution import build_entity_resolution
+from Intelligence.coverage import build_coverage
+from Intelligence.evidence_normalizer import (
+    build_normalized_evidence,
+    summarize_normalized_evidence,
+)
+from Intelligence.catalogue_resolution import resolve_contextual_result
+from Intelligence.provider_resolution import build_provider_resolution
+from Intelligence.enrichment_planner import build_enrichment_plan
+from Intelligence.scope_discovery import build_scope_plan
+from Intelligence.regulatory.routing import build_regulatory_plan
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +61,8 @@ DEFAULT_ANALYZERS = [
     "dns_infra",
     "seo_content",
     "igaming_stack",
+    "contextual_evidence",
+    "regulatory",
     "network_summary",
     "exa_research",
 ]
@@ -63,6 +82,10 @@ def run_pipeline(
     collect_infra: bool = True,
     run_ai_analysis: bool = True,
     collect_exa: bool = True,
+    collect_regulatory_data: bool = False,
+    regulatory_timeout: int = 60,
+    two_pass_collection: bool = True,
+    collect_supplier_research: bool = True,
 ) -> Dict[str, Any]:
     """Run the full pipeline for a single company/domain.
 
@@ -83,6 +106,10 @@ def run_pipeline(
         collect_exa: If True (default), collects Exa external research when
             the ``exa_research`` analyzer is enabled. Missing EXA_API_KEY
             records a skipped artifact without failing the pipeline.
+        collect_regulatory_data: If True, queries official regulatory register
+            adapters before analysis and writes normalized records to
+            ``raw/regulatory_<domain>.json``. Defaults to False because these
+            adapters make public network requests.
 
     Returns:
         The final combined report dict (same as final_report.json contents).
@@ -163,50 +190,278 @@ def run_pipeline(
             raw_dir,
         )
 
-    # Stage 3: Run analyzers
-    analyzer_results: Dict[str, Dict[str, Any]] = {}
-    for analyzer_name in analyzers:
-        logger.info("Running analyzer: %s", analyzer_name)
-        try:
-            if analyzer_name == "tech_stack":
-                result = tech_stack_analyze(raw_dir)
-                analyzer_results["tech_stack"] = result
-
-            elif analyzer_name == "dns_infra":
-                result = dns_infra_analyze(raw_dir)
-                analyzer_results["dns_infra"] = result
-
-            elif analyzer_name == "seo_content":
-                result = seo_content_analyze(raw_dir)
-                analyzer_results["seo_content"] = result
-
-            elif analyzer_name == "igaming_stack":
-                result = igaming_stack_analyze(raw_dir, analysis_dir=analysis_dir)
-                analyzer_results["igaming_stack"] = result
-
-            elif analyzer_name == "network_summary":
-                result = network_summary_analyze(raw_dir)
-                analyzer_results["network_summary"] = result
-
-            elif analyzer_name == "exa_research":
-                result = exa_research_analyze(raw_dir)
-                analyzer_results["exa_research"] = result
-
-            else:
-                logger.warning("Unknown analyzer: %s, skipping", analyzer_name)
-
-            # Persist each analyzer output next to the final report.
-            if analyzer_name in analyzer_results:
+    def run_analyzers_once() -> Dict[str, Dict[str, Any]]:
+        """Run enabled deterministic analyzers and persist their outputs."""
+        analyzer_outputs: Dict[str, Dict[str, Any]] = {}
+        for analyzer_name in analyzers:
+            logger.info("Running analyzer: %s", analyzer_name)
+            try:
+                if analyzer_name == "tech_stack":
+                    result = tech_stack_analyze(raw_dir)
+                elif analyzer_name == "dns_infra":
+                    result = dns_infra_analyze(raw_dir)
+                elif analyzer_name == "seo_content":
+                    result = seo_content_analyze(raw_dir)
+                elif analyzer_name == "igaming_stack":
+                    result = igaming_stack_analyze(raw_dir, analysis_dir=analysis_dir)
+                elif analyzer_name == "network_summary":
+                    result = network_summary_analyze(raw_dir)
+                elif analyzer_name == "exa_research":
+                    result = exa_research_analyze(raw_dir)
+                elif analyzer_name == "contextual_evidence":
+                    result = contextual_evidence_analyze(raw_dir)
+                elif analyzer_name == "regulatory":
+                    result = regulatory_analyze(raw_dir)
+                else:
+                    logger.warning("Unknown analyzer: %s, skipping", analyzer_name)
+                    continue
+                analyzer_outputs[analyzer_name] = result
                 analysis_dir.mkdir(parents=True, exist_ok=True)
                 with open(analysis_dir / f"{analyzer_name}.json", "w", encoding="utf-8") as f:
-                    json.dump(analyzer_results[analyzer_name], f, indent=2, default=str)
+                    json.dump(result, f, indent=2, default=str)
+            except Exception as e:
+                logger.exception("Analyzer %s failed", analyzer_name)
+                analyzer_outputs[analyzer_name] = {
+                    "error": str(e),
+                    "detected_technologies": [],
+                }
+        return analyzer_outputs
 
-        except Exception as e:
-            logger.exception("Analyzer %s failed", analyzer_name)
-            analyzer_results[analyzer_name] = {
-                "error": str(e),
-                "detected_technologies": [],
-            }
+    def persist(name: str, payload: Any) -> None:
+        analysis_dir.mkdir(parents=True, exist_ok=True)
+        with open(analysis_dir / f"{name}.json", "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, default=str)
+
+    # Stage 3: Deterministic analysis (Pass A).
+    analyzer_results = run_analyzers_once()
+    analysis_dir.mkdir(parents=True, exist_ok=True)
+
+    # Stage 3a: Shared normalized evidence layer (bodies/headers/values excluded).
+    try:
+        normalized_evidence = build_normalized_evidence(raw_dir, domain=domain)
+        persist("evidence_normalized", normalized_evidence)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Evidence normalization failed (%s)", type(exc).__name__)
+        normalized_evidence = {"schema": "evidence_normalized/1", "domain": domain, "records": [], "captures": []}
+    analyzer_results["normalized_evidence"] = summarize_normalized_evidence(normalized_evidence)
+
+    # Stage 3b: Intelligent scope discovery.  Pass B collects only targeted
+    # URLs that can contribute missing intelligence.
+    def scope_assessment_results() -> Dict[str, Any]:
+        if "entity_resolution" in analyzer_results:
+            return analyzer_results
+        try:
+            preliminary = build_entity_resolution(
+                company_name=company_name, domain=domain, results=analyzer_results
+            )
+            return {**analyzer_results, "entity_resolution": preliminary}
+        except Exception:  # noqa: BLE001
+            return analyzer_results
+
+    try:
+        scope_plan = build_scope_plan(
+            domain, raw_dir, scope_assessment_results(), normalized_evidence=normalized_evidence
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Scope discovery failed (%s)", type(exc).__name__)
+        scope_plan = {"schema": "scope_discovery/1", "domain": domain, "pass_a": {}, "pass_b": {"needs_collection": False, "targets": []}, "summary": {}}
+    if run_scrapy_first and two_pass_collection and (scope_plan.get("pass_b") or {}).get("targets"):
+        targets = [
+            {"url": row["url"], "scope": row.get("scope", "other")}
+            for row in scope_plan["pass_b"]["targets"]
+        ]
+        logger.info("Stage 3b: Targeted Pass B collection for %d missing scopes...", len(targets))
+        try:
+            second_pass = run_scrapy(
+                company_name=company_name,
+                domain=domain,
+                raw_dir=raw_dir,
+                spider_name="company",
+                target_urls=targets,
+                targeted_only=True,
+            )
+            scope_plan["pass_b"]["collection_attempted"] = True
+            scope_plan["pass_b"]["success"] = bool(second_pass.get("success"))
+            scope_plan["pass_b"]["captured_files_count"] = len(second_pass.get("captured_files") or [])
+        except Exception as exc:  # noqa: BLE001 - keep existing captures
+            logger.warning("Pass B collection failed (%s)", type(exc).__name__)
+            scope_plan["pass_b"]["collection_attempted"] = True
+            scope_plan["pass_b"]["success"] = False
+        # Refresh derived analysis from the enriched capture set.
+        analyzer_results = run_analyzers_once()
+        normalized_evidence = build_normalized_evidence(raw_dir, domain=domain)
+        persist("evidence_normalized", normalized_evidence)
+        analyzer_results["normalized_evidence"] = summarize_normalized_evidence(normalized_evidence)
+        try:
+            scope_plan["pass_b"]["post_collection"] = build_scope_plan(
+                domain, raw_dir, scope_assessment_results(), normalized_evidence=normalized_evidence
+            ).get("summary", {})
+        except Exception:  # noqa: BLE001
+            pass
+    persist("scope_discovery", scope_plan)
+    analyzer_results["scope_discovery"] = scope_plan
+
+    # Stage 3c: Canonical catalogue resolution using reusable registries.
+    try:
+        contextual = analyzer_results.get("contextual_evidence")
+        if isinstance(contextual, dict) and "error" not in contextual:
+            catalogue_resolution = resolve_contextual_result(contextual, domain)
+            persist("contextual_evidence", contextual)
+            persist("catalogue_resolution", catalogue_resolution)
+            analyzer_results["catalogue_resolution"] = catalogue_resolution
+        else:
+            catalogue_resolution = {}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Catalogue resolution failed (%s)", type(exc).__name__)
+        catalogue_resolution = {}
+
+    # Preliminary entity resolution (before regulatory routing).
+    def resolve_entities() -> Dict[str, Any]:
+        resolved = build_entity_resolution(
+            company_name=company_name,
+            domain=domain,
+            results=analyzer_results,
+        )
+        analyzer_results["entity_resolution"] = resolved
+        persist("entity_resolution", resolved)
+        return resolved
+
+    try:
+        entity_resolution = resolve_entities()
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Entity resolution failed")
+        entity_resolution = {"error": type(exc).__name__}
+        analyzer_results["entity_resolution"] = entity_resolution
+
+    # Stage 3d: Jurisdiction-aware regulatory routing and optional collection.
+    try:
+        regulatory_plan = build_regulatory_plan(
+            domain,
+            analyzer_results,
+            entity_resolution=entity_resolution,
+            company_name=company_name,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Regulatory planning failed (%s)", type(exc).__name__)
+        regulatory_plan = {"schema": "regulatory_plan/1", "domain": domain, "inquiries": [], "selected_source_ids": [], "claimed_licences": []}
+    persist("regulatory_plan", regulatory_plan)
+    analyzer_results["regulatory_plan"] = regulatory_plan
+    if collect_regulatory_data:
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        logger.info("Stage 3d: Collecting official regulatory register matches...")
+        try:
+            regulatory_collection = collect_regulatory(
+                domain,
+                raw_dir,
+                company_names=[company_name],
+                timeout=regulatory_timeout,
+                plan=regulatory_plan,
+                results=analyzer_results,
+            )
+            logger.info(
+                "Regulatory collection: %d records across %d sources",
+                len(regulatory_collection.get("records") or []),
+                len(regulatory_collection.get("source_results") or []),
+            )
+            if "regulatory" in analyzers:
+                refreshed = regulatory_analyze(raw_dir)
+                analyzer_results["regulatory"] = refreshed
+                persist("regulatory", refreshed)
+            try:
+                entity_resolution = resolve_entities()
+            except Exception:  # noqa: BLE001
+                pass
+        except Exception as exc:  # noqa: BLE001 - keep pipeline resilient
+            logger.warning("Regulatory collection failed (%s)", type(exc).__name__)
+
+    # Coverage reporting.
+    coverage = build_coverage(domain, raw_dir, analyzer_results)
+    persist("coverage", coverage)
+
+    # Stage 3e: Central provider resolution across technical/catalogue/contextual/research evidence.
+    try:
+        provider_resolution = build_provider_resolution(
+            domain,
+            analyzer_results,
+            normalized_evidence=normalized_evidence,
+            catalogue=catalogue_resolution,
+        )
+        persist("provider_resolution", provider_resolution)
+        analyzer_results["provider_resolution"] = provider_resolution
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Provider resolution failed (%s)", type(exc).__name__)
+        provider_resolution = {"schema": "provider_resolution/1", "domain": domain, "providers": {}, "summary": {}}
+        analyzer_results["provider_resolution"] = provider_resolution
+
+    # Stage 3f: Selective enrichment plan (deterministic-first, cache-aware).
+    try:
+        enrichment_plan = build_enrichment_plan(
+            domain,
+            analyzer_results,
+            provider_resolution=provider_resolution,
+            catalogue_resolution=catalogue_resolution,
+            entity_resolution=entity_resolution,
+            coverage=coverage,
+            scope_plan=scope_plan,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Enrichment planning failed (%s)", type(exc).__name__)
+        enrichment_plan = {"schema": "enrichment_plan/1", "domain": domain, "actions": [], "research_requests": [], "summary": {}}
+
+    # Optional selective fifth Exa direction requested by the planner.
+    if (
+        collect_supplier_research
+        and collect_exa
+        and isinstance(provider_resolution.get("providers"), dict)
+        and bool(provider_resolution.get("providers"))
+        and isinstance(analyzer_results.get("exa_research"), dict)
+        and analyzer_results["exa_research"].get("status") in {"completed", "partial"}
+        and any(
+            isinstance(request, dict)
+            and request.get("direction") == "technology_and_supplier_relationships"
+            for request in (enrichment_plan.get("research_requests") or [])
+        )
+    ):
+        try:
+            supplier_result = collect_exa_supplier_research(
+                domain,
+                raw_dir,
+                company_name=company_name,
+            )
+            logger.info(
+                "Selective supplier-relationship research: status=%s reason=%s",
+                supplier_result.get("status"),
+                supplier_result.get("reason"),
+            )
+            if supplier_result.get("status") in {"completed", "partial"}:
+                refreshed_exa = exa_research_analyze(raw_dir)
+                analyzer_results["exa_research"] = refreshed_exa
+                persist("exa_research", refreshed_exa)
+                try:
+                    entity_resolution = resolve_entities()
+                except Exception:  # noqa: BLE001
+                    pass
+                provider_resolution = build_provider_resolution(
+                    domain,
+                    analyzer_results,
+                    normalized_evidence=normalized_evidence,
+                    catalogue=catalogue_resolution,
+                )
+                persist("provider_resolution", provider_resolution)
+                analyzer_results["provider_resolution"] = provider_resolution
+                enrichment_plan = build_enrichment_plan(
+                    domain,
+                    analyzer_results,
+                    provider_resolution=provider_resolution,
+                    catalogue_resolution=catalogue_resolution,
+                    entity_resolution=entity_resolution,
+                    coverage=coverage,
+                    scope_plan=scope_plan,
+                )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Selective supplier research failed (%s)", type(exc).__name__)
+    persist("enrichment_plan", enrichment_plan)
+    analyzer_results["enrichment_plan"] = enrichment_plan
 
     # Stage 4: Build final report
     logger.info("Stage 4: Building final report...")
@@ -215,6 +470,9 @@ def run_pipeline(
         analyzer_results=analyzer_results,
         output_path=analysis_dir / "final_report.json",
     )
+    final_report["coverage"] = coverage
+    with open(analysis_dir / "final_report.json", "w", encoding="utf-8") as f:
+        json.dump(final_report, f, indent=2, default=str)
 
     # Stage 5: DeepSeek AI summary from derived report only (no raw HTML/HAR).
     if run_ai_analysis:
@@ -274,6 +532,8 @@ if __name__ == "__main__":
             "dns_infra",
             "seo_content",
             "igaming_stack",
+            "contextual_evidence",
+            "regulatory",
             "network_summary",
             "exa_research",
         ],
@@ -300,6 +560,21 @@ if __name__ == "__main__":
         action="store_true",
         help="Skip Exa external research collection (reuse existing raw artifact if present)",
     )
+    parser.add_argument(
+        "--regulatory",
+        action="store_true",
+        help="Collect official regulatory register matches before analysis",
+    )
+    parser.add_argument(
+        "--no-second-pass",
+        action="store_true",
+        help="Disable targeted Pass B scope collection",
+    )
+    parser.add_argument(
+        "--no-supplier-research",
+        action="store_true",
+        help="Do not run the selective fifth Exa supplier-relationship direction",
+    )
 
     args = parser.parse_args()
 
@@ -312,6 +587,9 @@ if __name__ == "__main__":
         collect_infra=not args.no_infra,
         run_ai_analysis=not args.no_ai,
         collect_exa=not args.no_exa,
+        collect_regulatory_data=args.regulatory,
+        two_pass_collection=not args.no_second_pass,
+        collect_supplier_research=not args.no_supplier_research,
     )
 
     print(json.dumps(result, indent=2))

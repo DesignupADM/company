@@ -16,7 +16,9 @@ _COUNTRY_BLOCK_IFRAME_RE = re.compile(
 _ACCESS_RESTRICTION_RE = re.compile(
     r"<title[^>]*>\s*403\s*</title>|"
     r"not available in your country|"
+    r"not available in your region|"
     r"due to regulatory requirements|"
+    r"due to geolocation|"
     r"website is not available",
     re.IGNORECASE,
 )
@@ -89,18 +91,30 @@ def is_challenge_response(response) -> bool:
             pass
 
     # Strong body markers only — avoid false positives from words like
-    # "verify" or "robot" appearing in ordinary page content.
+    # "verify" or "robot" appearing in ordinary page content, and from
+    # Cloudflare's legitimate JSD snippet (/cdn-cgi/challenge-platform/
+    # scripts/jsd/main.js) embedded on normal rendered pages.
     body_lower = body.lower()
     strong_markers = (
         b"verify you are human",
         b"checking your browser",
-        b"/cdn-cgi/challenge-platform/",
         b"cf-challenge",
+        b"cf_chl_opt",
+        b"challenge-error-text",
+        b'id="challenge-form"',
+        b"cf-browser-verification",
     )
     if any(marker in body_lower for marker in strong_markers):
         return True
+    if (
+        b"/cdn-cgi/challenge-platform/" in body_lower
+        and b"/scripts/jsd/" not in body_lower
+        and len(body) < 50000
+    ):
+        return True
 
     return False
+# note: Cloudflare JSD snippets on legitimate pages are excluded above.
 
 
 def is_age_verification_response(response) -> bool:

@@ -1,0 +1,150 @@
+"""Tests for JSON-LD and contextual provider-listing evidence extraction."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from Intelligence.analyzers.contextual_evidence import analyze
+
+
+class ContextualEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        # Use the operator domain whose provider-code mapping (BS -> Betsoft)
+        # is explicitly reviewed/scoped in provider_code_mappings.json.
+        self.raw = Path(tmp.name) / "data" / "betus.com.pa" / "raw"
+        self.raw.mkdir(parents=True)
+
+    def test_extracts_json_ld_and_contextual_studio_listings(self):
+        html = (
+            "<html><head><title>Example Casino</title>"
+            '<script type="application/ld+json">'
+            + json.dumps({
+                "@context": "https://schema.org",
+                "@graph": [{
+                    "@type": "Organization",
+                    "name": "Example Casino",
+                    "legalName": "Example Operator Limited",
+                    "url": "https://example.com/",
+                    "address": {"addressLocality": "Malta", "addressCountry": "MT"},
+                }],
+            })
+            + "</script></head><body>"
+            "<p>Here are the studios behind the games:</p><ul>"
+            '<li><a href="/en-gb/playtech">Playtech</a></li>'
+            '<li><a href="/en-gb/games/search?studioSlugs=red_tiger">Red Tiger</a></li>'
+            '<li><a href="/en-gb/games/search?studioSlugs=unknown_studio">Unknown Studio</a></li>'
+            "</ul>"
+            "<section><p>Our Providers</p>"
+            '<a href="/games-by-provider/100"><img alt="EVOLUTION" '
+            'src="https://cdn.example/ps1/EVOLUTION.svg"></a>'
+            '<a href="/games-by-provider/101"><img alt="AMATIC" '
+            'src="https://cdn.example/ps1/AMATIC.svg"></a>'
+            '<a href="/games-by-provider/102"><img alt="UNKNOWNSTUDIO" '
+            'src="https://cdn.example/ps1/UNKNOWNSTUDIO.svg"></a>'
+            '<a href="/providers">See All</a>'
+            "</section></body></html>"
+        )
+        (self.raw / "network_example.com.html").write_text(html, encoding="utf-8")
+        (self.raw / "casumo.com__robots.txt_abc123.html").write_text(
+            "User-agent: *\nDisallow: /", encoding="utf-8"
+        )
+        (self.raw / "network_challenge.com.html").write_text(
+            "<html><head><title>Just a moment...</title></head><body></body></html>",
+            encoding="utf-8",
+        )
+        result = analyze(self.raw)
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["json_ld_summary"]["entity_count"], 1)
+        entity = result["structured_entities"][0]
+        self.assertEqual(entity["legal_name"], "Example Operator Limited")
+        self.assertEqual(entity["address"]["addressLocality"], "Malta")
+        self.assertEqual(result["totals"]["robots_files_ignored"], 1)
+        self.assertEqual(result["totals"]["restricted_pages_skipped"], 1)
+        self.assertEqual(result["totals"]["substantive_pages"], 1)
+
+        by_label = {row["provider_label"]: row for row in result["provider_listings"]}
+        self.assertEqual(by_label["Playtech"]["registry_provider"], "Playtech")
+        self.assertTrue(by_label["Playtech"]["in_registry"])
+        self.assertEqual(by_label["Red Tiger"]["registry_provider"], "Red Tiger")
+        self.assertIsNone(by_label["Unknown Studio"]["registry_provider"])
+        self.assertFalse(by_label["Unknown Studio"]["in_registry"])
+        self.assertEqual(by_label["EVOLUTION"]["registry_provider"], "Evolution")
+        self.assertEqual(by_label["EVOLUTION"]["listing_type"], "provider_logo_grid")
+        self.assertEqual(by_label["AMATIC"]["registry_provider"], "AMATIC")
+        self.assertTrue(by_label["AMATIC"]["in_registry"])
+        self.assertEqual(by_label["AMATIC"]["listing_type"], "provider_logo_grid")
+        self.assertFalse(by_label["UNKNOWNSTUDIO"]["in_registry"])
+        self.assertNotIn("See All", by_label)
+        for row in by_label.values():
+            self.assertEqual(row["evidence_state"], "operator_disclosure")
+            self.assertTrue(row["review_required"])
+            self.assertTrue(row["not_game_catalogue_evidence"])
+        self.assertIn("Playtech", result["provider_summary"])
+        self.assertIn("Evolution", result["provider_summary"])
+        self.assertTrue(result["evidence_ledger"])
+        self.assertTrue(all(
+            row["source_type"] in {"operator_website", "operator_marketing_page"}
+            for row in result["evidence_ledger"]
+        ))
+
+    def test_extracts_game_cards_provider_codes_and_provider_filters(self):
+        html = (
+            "<html><head><title>BetUS</title></head><body>"
+            '<a class="cgame" href="https://example.com/online-casino/launch/?provider=DRG&amp;game=1347&amp;playMode=Real" '
+            'aria-label="Play Wilderness Wolves">'
+            '<img class="cgame__img" src="https://fuse.example/media/Wilderness-Wolves.png" '
+            'alt="Wilderness Wolves Game Cover"></a>'
+            '<a class="cgame" href="/online-casino/launch/?game=24290&amp;partner=DC" '
+            'aria-label="Play Zombolics">'
+            '<img src="https://fuse.example/media/Zombolics.png" alt="Zombolics Game Cover"></a>'
+            '<a class="cgame" href="/online-casino/launch/?provider=BS&amp;game=877" '
+            'aria-label="Play Ultimate Golden Dragon">'
+            '<img src="https://fuse.example/media/Golde-Dragon.png" alt="Ultimate Golden Dragon Game Cover"></a>'
+            '<a href="/online-casino/?provider=BS">Betsoft <span>222</span></a>'
+            '<a href="/online-casino/live-dealer/?provider=FreshDeck">PLAY NOW</a>'
+            '<a href="/online-casino/launch/?provider=DRG&amp;game=1347">Play Now</a>'
+            "</body></html>"
+        )
+        (self.raw / "network_example.com.html").write_text(html, encoding="utf-8")
+        result = analyze(self.raw)
+        cards = {row["title"]: row for row in result["game_cards"]}
+        self.assertEqual(cards["Wilderness Wolves"]["registry_provider"], "Dragon Gaming")
+        self.assertEqual(cards["Wilderness Wolves"]["match_basis"], "title_rule")
+        self.assertEqual(cards["Zombolics"]["registry_provider"], "Onlyplay")
+        self.assertEqual(cards["Ultimate Golden Dragon"]["registry_provider"], "Betsoft")
+        self.assertEqual(cards["Ultimate Golden Dragon"]["match_basis"], "provider_code_rule")
+        self.assertEqual(cards["Ultimate Golden Dragon"]["provider_code"], "BS")
+        self.assertEqual(cards["Wilderness Wolves"]["artwork_file"], "Wilderness-Wolves.png")
+        self.assertEqual(cards["Wilderness Wolves"]["evidence_state"], "catalogue_observation")
+        summary = result["game_cards_summary"]
+        self.assertEqual(summary["cards_found"], 3)
+        self.assertEqual(summary["matched_registry_cards"], 3)
+        self.assertEqual(summary["unresolved_cards"], 0)
+        self.assertEqual(
+            summary["providers"],
+            ["Betsoft", "Dragon Gaming", "Onlyplay"],
+        )
+        filters = {row["label"]: row for row in result["provider_filters"]}
+        self.assertEqual(set(filters), {"Betsoft"})
+        self.assertEqual(filters["Betsoft"]["registry_provider"], "Betsoft")
+        self.assertEqual(filters["Betsoft"]["reported_count"], 222)
+        self.assertEqual(result["provider_filter_summary"]["reported_count_sum"], 222)
+        self.assertEqual(
+            [row["title"] for row in result["game_cards"]],
+            ["Wilderness Wolves", "Zombolics", "Ultimate Golden Dragon"],
+        )
+
+    def test_robots_only_returns_restricted_status(self):
+        (self.raw / "example.com__robots.txt_abc123.html").write_text(
+            "User-agent: *\nDisallow:", encoding="utf-8"
+        )
+        result = analyze(self.raw)
+        self.assertEqual(result["status"], "restricted")
+        self.assertEqual(result["reason"], "no_substantive_pages")
+        self.assertEqual(result["totals"]["substantive_pages"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

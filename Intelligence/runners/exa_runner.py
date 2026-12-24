@@ -189,6 +189,66 @@ PROFILE_SCHEMA: Dict[str, Any] = {
     },
 }
 
+SUPPLIER_RELATIONSHIPS_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "summary": {
+            "type": "string",
+            "description": "Brief source-grounded summary of technology and supplier relationships.",
+        },
+        "partnerships": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "supplier": {"type": "string", "description": "Supplier, platform or technology vendor name."},
+                    "platform_or_product": {"type": "string", "description": "Product, module or integration named in the source."},
+                    "relationship_type": {
+                        "type": "string",
+                        "description": "e.g. PAM partnership, sportsbook partnership, CRM/gamification implementation, game aggregation, technology migration, case study.",
+                    },
+                    "status": {"type": "string", "description": "Announced, live, case study, historical or unknown."},
+                    "announcement_date": {"type": "string", "description": "Announcement date or year if reported."},
+                    "evidence_details": {"type": "string", "description": "Concise verified detail from the public source; empty if unknown."},
+                },
+            },
+        },
+        "migrations": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "from_platform": {"type": "string"},
+                    "to_platform": {"type": "string"},
+                    "date": {"type": "string"},
+                    "details": {"type": "string"},
+                },
+            },
+        },
+        "commercial_notes": {
+            "type": "array",
+            "maxItems": 15,
+            "items": {"type": "string"},
+        },
+    },
+}
+
+TECHNOLOGY_AND_SUPPLIER_DIRECTION: Dict[str, Any] = {
+    "direction": "technology_and_supplier_relationships",
+    "label": "Technology and supplier relationships",
+    "query_template": (
+        "Find publicly announced technology and supplier relationships for {entity}: "
+        "PAM and sportsbook partnerships, CRM and gamification implementations, game "
+        "aggregation agreements, supplier case studies, technology migrations and "
+        "commercial announcements. Include supplier names, products, dates and source "
+        "citations; distinguish announcements from live/commercial contracts and do "
+        "not infer relationships from similar names."
+    ),
+    "output_schema": SUPPLIER_RELATIONSHIPS_SCHEMA,
+}
+
 RESEARCH_DIRECTIONS: List[Dict[str, Any]] = [
     {
         "direction": "management",
@@ -509,6 +569,131 @@ def _normalize_direction_response(data: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def collect_exa_supplier_research(
+    domain: str,
+    raw_dir: Path,
+    *,
+    company_name: Optional[str] = None,
+    api_key: Optional[str] = None,
+    base_url: Optional[str] = None,
+    search_type: Optional[str] = None,
+    num_results: Optional[int] = None,
+    timeout: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Selectively run only the fifth supplier-relationship direction.
+
+    Merges the result into an existing ``exa_<domain>.json`` artifact without
+    re-running or re-billing the four baseline directions.
+    """
+    _load_project_env()
+    host = _normalize_domain(domain)
+    if not host:
+        raise ValueError("Invalid domain")
+    raw_dir = Path(raw_dir)
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    company = (company_name or host).strip() or host
+    resolved_key = (
+        api_key if api_key is not None else os.environ.get("EXA_API_KEY", "")
+    ).strip()
+    if not resolved_key:
+        return {
+            "status": "skipped",
+            "reason": "missing_api_key",
+            "direction": TECHNOLOGY_AND_SUPPLIER_DIRECTION["direction"],
+            "directions_completed": 0,
+            "directions_requested": 1,
+            "total_cost_dollars": None,
+        }
+    resolved_base = (
+        base_url or os.environ.get("EXA_API_BASE") or DEFAULT_API_BASE
+    ).strip()
+    requested_type = (
+        search_type or os.environ.get("EXA_SEARCH_TYPE") or DEFAULT_SEARCH_TYPE
+    ).strip().lower()
+    resolved_type = requested_type if requested_type in ALLOWED_SEARCH_TYPES else DEFAULT_SEARCH_TYPE
+    resolved_num_results = (
+        num_results if num_results is not None else _parse_int(
+            os.environ.get("EXA_NUM_RESULTS"), DEFAULT_NUM_RESULTS, 1, 100
+        )
+    )
+    resolved_timeout = (
+        timeout if timeout is not None else _parse_int(
+            os.environ.get("EXA_TIMEOUT_SECONDS"), DEFAULT_TIMEOUT_SECONDS, 5, 600
+        )
+    )
+    path = raw_dir / f"exa_{_safe_filename(host)}.json"
+    payload: Dict[str, Any] = {}
+    if path.is_file():
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                payload = loaded
+        except Exception:  # noqa: BLE001
+            payload = {}
+    payload.setdefault("schema", RAW_SCHEMA)
+    payload.setdefault("provider", "exa")
+    payload["domain"] = host
+    payload["company_name"] = company
+    payload["search_type"] = resolved_type
+    queries = [q for q in (payload.get("queries") or []) if isinstance(q, dict)]
+    direction = TECHNOLOGY_AND_SUPPLIER_DIRECTION
+    request = _build_request(
+        direction, company, host, resolved_type, resolved_num_results,
+    )
+    entry: Dict[str, Any] = {
+        "direction": direction["direction"],
+        "label": direction["label"],
+        "query": request["query"],
+        "status": "error",
+        "reason": None,
+        "request_id": None,
+        "results": [],
+        "output": {"content": {}, "grounding": []},
+        "warning_codes": [],
+        "notice_codes": [],
+        "cost_dollars": None,
+        "search_time_ms": None,
+    }
+    try:
+        data = _call_exa_search(
+            request, api_key=resolved_key, base_url=resolved_base, timeout=resolved_timeout,
+        )
+        normalized = _normalize_direction_response(data)
+        entry.update(normalized)
+        entry["status"] = "completed"
+        entry["reason"] = None
+    except Exception as exc:  # noqa: BLE001 - fixed safe reasons only
+        reason = str(exc)
+        entry["reason"] = reason if reason.startswith("provider_") else "provider_request_failed"
+    queries = [
+        q for q in queries
+        if q.get("direction") != direction["direction"]
+    ] + [entry]
+    payload["queries"] = queries
+    payload["collected_at"] = datetime.now(timezone.utc).isoformat()
+    completed = sum(1 for q in queries if q.get("status") == "completed")
+    failed = len(queries) - completed
+    payload["status"] = "completed" if failed == 0 else ("partial" if completed else "error")
+    payload["reason"] = None if failed == 0 else next(
+        (q.get("reason") for q in queries if q.get("reason")), "provider_request_failed"
+    )
+    payload["errors"] = sorted({
+        str(q.get("reason")) for q in queries if q.get("reason")
+    })
+    costs = [q.get("cost_dollars") for q in queries if isinstance(q.get("cost_dollars"), (int, float))]
+    payload["total_cost_dollars"] = round(sum(costs), 6) if costs else None
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+    return {
+        "status": entry["status"],
+        "reason": entry["reason"],
+        "direction": direction["direction"],
+        "raw_file": path.name,
+        "directions_requested": 1,
+        "directions_completed": 1 if entry["status"] == "completed" else 0,
+        "total_cost_dollars": entry.get("cost_dollars"),
+    }
+
+
 def collect_exa_research(
     domain: str,
     raw_dir: Path,
@@ -519,6 +704,7 @@ def collect_exa_research(
     search_type: Optional[str] = None,
     num_results: Optional[int] = None,
     timeout: Optional[int] = None,
+    include_supplier_relationships: bool = False,
 ) -> Dict[str, Any]:
     """Collect Exa external company research and write the raw artifact.
 
@@ -566,6 +752,9 @@ def collect_exa_research(
 
     path = raw_dir / f"exa_{_safe_filename(host)}.json"
     collected_at = datetime.now(timezone.utc).isoformat()
+    directions_to_run = list(RESEARCH_DIRECTIONS)
+    if include_supplier_relationships:
+        directions_to_run.append(TECHNOLOGY_AND_SUPPLIER_DIRECTION)
 
     if not resolved_key:
         payload = {
@@ -590,7 +779,7 @@ def collect_exa_research(
             "reason": "missing_api_key",
             "raw_file": path.name,
             "search_type": resolved_type,
-            "directions_requested": len(RESEARCH_DIRECTIONS),
+            "directions_requested": len(directions_to_run),
             "directions_completed": 0,
             "directions_failed": 0,
             "total_cost_dollars": None,
@@ -601,7 +790,7 @@ def collect_exa_research(
     total_cost = 0.0
     has_cost = False
 
-    for direction in RESEARCH_DIRECTIONS:
+    for direction in directions_to_run:
         request = _build_request(
             direction,
             company,
@@ -682,7 +871,7 @@ def collect_exa_research(
         "reason": reason,
         "raw_file": path.name,
         "search_type": resolved_type,
-        "directions_requested": len(RESEARCH_DIRECTIONS),
+        "directions_requested": len(directions_to_run),
         "directions_completed": completed_count,
         "directions_failed": failed_count,
         "total_cost_dollars": total_cost_value,

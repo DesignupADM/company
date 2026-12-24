@@ -9,7 +9,7 @@ supplies scoped HTML/HAR captures for the pipeline.
 
 | Layer | What runs | AI calls |
 |---|---|---:|
-| L1 Documented integration matching | `stack_evidence.analyze()` on rendered HTML + HAR metadata (276 rules, 139 providers) | 0 |
+| L1 Documented integration matching | `stack_evidence.analyze()` on rendered HTML + HAR metadata (308 rules, 159 providers; 2 are generic storefront JSON catalogue extractors) | 0 |
 | L2 Game catalogue classification | DOM supplier/title adapters (casino scope) + reviewed public catalogue rows or one approved public JSON listing in the HAR | 0 |
 | L3 Evidence reconciliation | Aggregates findings by capture/provider/component and compares with the previous snapshot | 0 |
 | L4 Commercial verification | Emits `review_queue` items only; never writes a CRM | 0 |
@@ -85,6 +85,26 @@ rows for complex catalogue shapes.
   never propagated into the output.
 - Empty captures are never classified as "provider absent".
 
+## Contextual evidence (separate from technical/game-catalogue evidence)
+
+`Intelligence/analyzers/contextual_evidence.py` runs alongside the iGaming stack
+analyzer and extracts static-HTML information that asset/script detection does
+not cover:
+
+- JSON-LD organization entities (`@graph` supported), with names, legal names,
+  URLs, addresses, founding dates and identifiers.
+- Contextual studio/provider listings from explicit `studioSlugs` /
+  `providerSlugs` / `/providers/` links and operator marketing lists such as
+  "Here are the studios behind the games".
+
+Contextual listings use `evidence_state: "operator_disclosure"` and
+`not_game_catalogue_evidence: true`. They are supplier mentions in operator
+content, not proof of a technical integration, a specific game-catalogue row,
+or a commercial relationship, and remain separate from `igaming_stack` findings.
+`robots.txt` and access-restricted/challenge pages are skipped. The analyzer
+writes `analysis/contextual_evidence.json` and is projected into the final
+report and AI summary.
+
 ## Outputs
 
 Written to `data/<domain>/analysis/`:
@@ -106,7 +126,7 @@ Written to `data/<domain>/analysis/`:
 ```json
 {
   "schema": "igaming_stack/1",
-  "registry": {"version": "9a63857efd9e51e7", "rule_count": 276, "provider_count": 139},
+  "registry": {"version": "2353b66747424bae", "rule_count": 308, "provider_count": 159},
   "layers": {"L1_documented_integration_matching": {"ai_calls": 0}},
   "findings": [
     {

@@ -8,10 +8,29 @@ DeepSeek summary stage.
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Tuple
 from urllib.parse import urlsplit
+
+_OPAQUE_PATH_SEGMENT_RE = re.compile(r"^[A-Za-z0-9_~+=.-]{32,}$")
+_UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F-]{20,}$")
+
+
+def _redact_path(path: str) -> str:
+    """Mask long opaque/UUID path tokens before emitting failed-request paths."""
+    parts = []
+    for segment in (path or "/").split("/"):
+        if (
+            segment
+            and not segment.endswith((".js", ".css", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".ico"))
+            and (_UUID_RE.match(segment) or _OPAQUE_PATH_SEGMENT_RE.match(segment))
+        ):
+            parts.append("[REDACTED]")
+        else:
+            parts.append(segment)
+    return "/".join(parts) or "/"
 
 
 def _iter_entries(data: Any) -> Iterator[Dict[str, Any]]:
@@ -81,7 +100,7 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
             method = str(req.get("method", "")).upper()
             try:
                 parsed_url = urlsplit(str(req.get("url", "")))
-                path = (parsed_url.path or "/").split(";", 1)[0][:300]
+                path = _redact_path((parsed_url.path or "/").split(";", 1)[0][:300])
             except ValueError:
                 path = "/"
             status_counts[status] += 1

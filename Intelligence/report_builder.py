@@ -41,6 +41,16 @@ def build_final_report(
         "dns_infra": {},
         "seo_content": {},
         "igaming_stack": {},
+        "contextual_evidence": {},
+        "regulatory": {},
+        "regulatory_plan": {},
+        "entity_resolution": {},
+        "coverage": {},
+        "normalized_evidence": {},
+        "catalogue_resolution": {},
+        "provider_resolution": {},
+        "enrichment_plan": {},
+        "scope_discovery": {},
         "network_summary": {},
         "exa_research": {},
         "ai_analysis": {},
@@ -75,6 +85,31 @@ def build_final_report(
 
     if "igaming_stack" in analyzer_results:
         report["igaming_stack"] = analyzer_results["igaming_stack"]
+
+    if "contextual_evidence" in analyzer_results:
+        report["contextual_evidence"] = analyzer_results["contextual_evidence"]
+
+    if "regulatory" in analyzer_results:
+        report["regulatory"] = analyzer_results["regulatory"]
+
+    if "regulatory_plan" in analyzer_results:
+        report["regulatory_plan"] = analyzer_results["regulatory_plan"]
+
+    if "entity_resolution" in analyzer_results:
+        report["entity_resolution"] = analyzer_results["entity_resolution"]
+
+    if "coverage" in analyzer_results:
+        report["coverage"] = analyzer_results["coverage"]
+
+    for key in (
+        "normalized_evidence",
+        "catalogue_resolution",
+        "provider_resolution",
+        "enrichment_plan",
+        "scope_discovery",
+    ):
+        if key in analyzer_results:
+            report[key] = analyzer_results[key]
 
     if "network_summary" in analyzer_results:
         report["network_summary"] = analyzer_results["network_summary"]

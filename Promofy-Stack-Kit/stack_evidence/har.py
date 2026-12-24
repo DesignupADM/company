@@ -24,6 +24,8 @@ def harvest(
     *,
     public_games=None,
     game=None,
+    json_matcher=None,
+    json_processor=None,
 ):
     """One pass. Unknown and cross-page entries cannot promote a provider.
 
@@ -83,6 +85,8 @@ def harvest(
                                         row["supplier"], row["title"], "public_listing"
                                     )
                                 selected = True
+                            elif json_processor is not None and "payload" in entry:
+                                json_processor(entry)
                             observe(**reduced(entry))
                     entry = None
                 if path:
@@ -120,6 +124,19 @@ def harvest(
                     if p[3:] == ("response", "content", "text"):
                         field = "payload"
                     elif p[3:] == ("response", "content", "encoding"):
+                        field = "encoding"
+                elif (
+                    json_matcher is not None
+                    and p[3:] in (
+                        ("response", "content", "text"),
+                        ("response", "content", "encoding"),
+                    )
+                    and entry.get("url")
+                    and json_matcher(entry.get("url"))
+                ):
+                    if p[3:] == ("response", "content", "text"):
+                        field = "payload"
+                    else:
                         field = "encoding"
                 if field:
                     entry[field] = value

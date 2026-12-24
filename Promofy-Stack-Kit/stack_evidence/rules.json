@@ -2958,5 +2958,432 @@
     "sample": "https://demo.execute-api.eu-west-1.amazonaws.com/production/streams/demo/record",
     "source": "https://docs.aws.amazon.com/apigateway/",
     "limit": "AWS API Gateway streaming/record endpoint; cloud infrastructure reference only."
+  },
+  {
+    "id": "softswiss_cdn",
+    "provider": "SOFTSWISS",
+    "role": "aggregation",
+    "kind": "path",
+    "host": "cdn.softswiss.net",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/.*$",
+    "sample": "https://cdn.softswiss.net/i/s4/hacksaw/LeViking94.png",
+    "source": "https://www.softswiss.com/game-aggregator/",
+    "limit": "SOFTSWISS game CDN asset host; game-aggregator/content-delivery reference only, not proof of platform deployment or commercial relationship."
+  },
+  {
+    "id": "gist_web_loader",
+    "provider": "Gist",
+    "role": "onsite_messaging",
+    "kind": "path",
+    "host": "code.gist.build",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/.*$",
+    "sample": "https://code.gist.build/web/3.31.1/gist.min.js",
+    "source": "https://docs.getgist.com/",
+    "limit": "Gist web messenger loader host; in-app/onsite messaging reference only."
+  },
+  {
+    "id": "amplitude_hosts",
+    "provider": "Amplitude",
+    "role": "product_analytics",
+    "kind": "path",
+    "host_suffix": [
+      "amplitude.com"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/.*$",
+    "sample": "https://sr-client-cfg.amplitude.com/config/demo?config_group=browser",
+    "source": "https://amplitude.com/docs/apis/analytics/http-v2",
+    "limit": "Amplitude analytics/config/experiment endpoints; product analytics reference only, do not retain API keys or user identifiers."
+  },
+  {
+    "id": "pusher_realtime",
+    "provider": "Pusher",
+    "role": "realtime_messaging",
+    "kind": "path",
+    "host_suffix": [
+      "pusher.com"
+    ],
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/app/.*$",
+    "sample": "wss://ws-eu.pusher.com/app/demo?protocol=7",
+    "source": "https://pusher.com/docs/channels/using_channels/connection/",
+    "limit": "Pusher Channels WebSocket app endpoint; realtime messaging reference only, do not retain app keys or channel data."
+  },
+  {
+    "id": "studio_amatic",
+    "provider": "AMATIC",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "AMATIC,Amatic Industries",
+    "source": "https://www.amatic.com/",
+    "limit": "AMATIC studio label only; pair with a title in the same row and verify current distribution."
+  },
+  {
+    "id": "studio_belatra",
+    "provider": "Belatra",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Belatra,Belatra Games",
+    "source": "https://belatragames.com/",
+    "limit": "Belatra studio label only; pair with a title in the same row and verify current distribution."
+  },
+  {
+    "id": "json_storefront_producer_list",
+    "provider": "Storefront Catalogue",
+    "role": "game_content",
+    "kind": "json",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/api/front/producer/list$",
+    "list_path": "$",
+    "supplier_paths": [
+      "displayName",
+      "name"
+    ],
+    "title_paths": [],
+    "origin": "json_catalogue",
+    "sample": "https://lussurio1.com/api/front/producer/list",
+    "source": "https://lussurio1.com/api/front/producer/list",
+    "limit": "Generic public storefront producer-list JSON; supplier labels only, not proof of game integration or commercial partnership."
+  },
+  {
+    "id": "json_storefront_lobby_games",
+    "provider": "Storefront Catalogue",
+    "role": "game_content",
+    "kind": "json",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/api/front/lobby(?:/.*)?$",
+    "list_path": "$[*].lobbyGames[*].game",
+    "supplier_paths": [
+      "producer.displayName",
+      "producer.name",
+      "provider.name"
+    ],
+    "title_paths": [
+      "title"
+    ],
+    "origin": "json_catalogue",
+    "sample": "https://lussurio1.com/api/front/lobby?country=en",
+    "source": "https://lussurio1.com/api/front/lobby",
+    "limit": "Generic public storefront lobby JSON; derive supplier/title pairs per game row, not proof of playability or commercial relationship."
+  },
+  {
+    "id": "comm100_first_party",
+    "provider": "Comm100",
+    "role": "customer_support",
+    "kind": "path",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/(?:miscellaneous/comm100sharedjs|livechat\\.ashx|visitorside/.*|visitor\\.ashx|campaign\\.ashx)$",
+    "sample": "https://www.betus.com.pa/miscellaneous/Comm100SharedJs",
+    "source": "https://www.comm100.com/",
+    "limit": "First-party hosted Comm100 chat script or endpoint; customer-support reference only, not proof of staffing or commercial terms."
+  },
+  {
+    "id": "comm100_hosts",
+    "provider": "Comm100",
+    "role": "customer_support",
+    "kind": "path",
+    "host_suffix": [
+      "comm100.com"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/.*$",
+    "sample": "https://chatserver.comm100.com/visitor.ashx",
+    "source": "https://www.comm100.com/",
+    "limit": "Comm100 hosted chat endpoint; customer-support reference only."
+  },
+  {
+    "id": "piwik_pro_hosts",
+    "provider": "Piwik PRO",
+    "role": "product_analytics",
+    "kind": "path",
+    "host_suffix": [
+      "piwik.pro"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/.*$",
+    "sample": "https://betus.piwik.pro/ppas.js",
+    "source": "https://piwik.pro/",
+    "limit": "Piwik PRO analytics/container/Tag Manager endpoint; analytics reference only, do not retain visitor IDs."
+  },
+  {
+    "id": "piwik_pro_container",
+    "provider": "Piwik PRO",
+    "role": "tag_container",
+    "kind": "path",
+    "host_suffix": [
+      "containers.piwik.pro"
+    ],
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/.*\\.js$",
+    "sample": "https://betus.containers.piwik.pro/4e92dc3b-9798-4c56-a9e1-55142c1985a3.js",
+    "source": "https://help.piwik.pro/",
+    "limit": "Piwik PRO tag-manager container script; do not retain container IDs."
+  },
+  {
+    "id": "datadog_browser_rum",
+    "provider": "Datadog",
+    "role": "rum_observability",
+    "kind": "path",
+    "host_suffix": [
+      "datadoghq-browser-agent.com"
+    ],
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/.*datadog-rum.*\\.js$",
+    "sample": "https://www.datadoghq-browser-agent.com/eu1/v5/datadog-rum.js",
+    "source": "https://docs.datadoghq.com/real_user_monitoring/browser/",
+    "limit": "Datadog Browser RUM SDK asset; observability reference only, no session data retained."
+  },
+  {
+    "id": "datadog_browser_logs",
+    "provider": "Datadog",
+    "role": "log_observability",
+    "kind": "path",
+    "host_suffix": [
+      "datadoghq-browser-agent.com"
+    ],
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/.*datadog-logs.*\\.js$",
+    "sample": "https://www.datadoghq-browser-agent.com/eu1/v5/datadog-logs.js",
+    "source": "https://docs.datadoghq.com/logs/log_collection/javascript/",
+    "limit": "Datadog Browser Logs SDK asset; logging reference only, no log contents retained."
+  },
+  {
+    "id": "maze_loader",
+    "provider": "Maze",
+    "role": "user_research",
+    "kind": "asset",
+    "pattern": "snippet.maze.co/maze-universal-loader.js",
+    "source": "https://maze.co/",
+    "limit": "Maze user-research/UX testing loader; qualitative research reference only."
+  },
+  {
+    "id": "maze_hosts",
+    "provider": "Maze",
+    "role": "user_research",
+    "kind": "path",
+    "host_suffix": [
+      "maze.co"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/(?:api/widgets|static/.*)$",
+    "sample": "https://prompts.maze.co/api/widgets",
+    "source": "https://maze.co/",
+    "limit": "Maze widget/static endpoint; user-research reference only, no participant data retained."
+  },
+  {
+    "id": "bootstrap_framework",
+    "provider": "Bootstrap",
+    "role": "frontend_framework",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/.*bootstrap-[0-9]+\\.[0-9]+\\.[0-9]+(?:\\.min)?\\.(?:js|css)$",
+    "sample": "https://nx.betuscdn.com/cdn/libs/js/bootstrap-4.4.1.min.js",
+    "source": "https://getbootstrap.com/",
+    "limit": "Bootstrap frontend library version; front-end tooling only."
+  },
+  {
+    "id": "font_awesome_assets",
+    "provider": "Font Awesome",
+    "role": "frontend_assets",
+    "kind": "path",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/.*fontawesome-[0-9]+\\.[0-9]+\\.[0-9]+(?:\\.min)?\\.css$",
+    "sample": "https://nx.betuscdn.com/cdn/libs/css/fontawesome-5.13.0.min.css",
+    "source": "https://fontawesome.com/",
+    "limit": "Font Awesome frontend icon stylesheet; front-end asset only."
+  },
+  {
+    "id": "fingerprint_hosts",
+    "provider": "Fingerprint",
+    "role": "device_fingerprinting",
+    "kind": "path",
+    "host_suffix": [
+      "fpcdn.io",
+      "fptls.com",
+      "fpjs.io"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/.*$",
+    "sample": "https://use1.fptls.com/v3/demo",
+    "source": "https://fingerprint.com/",
+    "limit": "Fingerprint device-intelligence SDK/API host; fraud/device identification reference only, do not retain visitor IDs."
+  },
+  {
+    "id": "sitescout_pixels",
+    "provider": "SiteScout",
+    "role": "advertising_analytics",
+    "kind": "path",
+    "host_suffix": [
+      "sitescout.com"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/.*$",
+    "sample": "https://pixel.sitescout.com/up/demo",
+    "source": "https://www.sitescout.com/",
+    "limit": "SiteScout ad pixel/sync endpoint; advertising analytics reference only, do not retain transaction IDs."
+  },
+  {
+    "id": "cloudfront_cdn",
+    "provider": "Amazon CloudFront",
+    "role": "media_cdn",
+    "kind": "path",
+    "host_suffix": [
+      "cloudfront.net"
+    ],
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/.*$",
+    "sample": "https://d3ab3ke2xlfzp0.cloudfront.net/script/site-visit.js",
+    "source": "https://aws.amazon.com/cloudfront/",
+    "limit": "Amazon CloudFront CDN asset/pixel delivery; CDN infrastructure reference only."
+  },
+  {
+    "id": "studio_betsoft",
+    "provider": "Betsoft",
+    "role": "game_content",
+    "kind": "studio",
+    "codes": [
+      "BS"
+    ],
+    "pattern": "Betsoft,Betsoft Gaming",
+    "source": "https://betsoft.com/",
+    "limit": "Betsoft studio label only; pair with a game row/title and verify current distribution."
+  },
+  {
+    "id": "studio_qora",
+    "provider": "Qora",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Qora,Qora Gaming",
+    "source": "https://www.betus.com.pa/online-casino/",
+    "limit": "Qora studio label from operator catalogue context; verify current distribution."
+  },
+  {
+    "id": "studio_onlyplay",
+    "provider": "Onlyplay",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Onlyplay,Only Play",
+    "source": "https://onlyplay.net/",
+    "limit": "Onlyplay studio label only; pair with a game row/title and verify current distribution."
+  },
+  {
+    "id": "studio_urgent_games",
+    "provider": "Urgent Games",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Urgent Games,UrgentGames",
+    "source": "https://www.betus.com.pa/online-casino/",
+    "limit": "Urgent Games studio label from operator catalogue context; verify current distribution."
+  },
+  {
+    "id": "studio_nucleus",
+    "provider": "Nucleus",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Nucleus,Nucleus Gaming",
+    "source": "https://www.betus.com.pa/online-casino/",
+    "limit": "Nucleus studio label from operator catalogue context; verify current distribution."
+  },
+  {
+    "id": "studio_mascot_gaming",
+    "provider": "Mascot Gaming",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Mascot Gaming,Mascot",
+    "source": "https://www.betus.com.pa/online-casino/",
+    "limit": "Mascot Gaming studio label from operator catalogue context; verify current distribution."
+  },
+  {
+    "id": "studio_dragon_gaming",
+    "provider": "Dragon Gaming",
+    "role": "game_content",
+    "kind": "studio",
+    "codes": [
+      "DRG"
+    ],
+    "pattern": "Dragon Gaming,Dragon",
+    "source": "https://www.betus.com.pa/online-casino/",
+    "limit": "Dragon Gaming studio label from operator catalogue context; verify current distribution."
+  },
+  {
+    "id": "studio_arrows_edge",
+    "provider": "Arrow's Edge",
+    "role": "game_content",
+    "kind": "studio",
+    "pattern": "Arrow's Edge,Arrow’s Edge,Arrows Edge",
+    "source": "https://www.betus.com.pa/online-casino/",
+    "limit": "Arrow's Edge studio label from operator catalogue context; verify current distribution."
+  },
+  {
+    "id": "title_zombolics",
+    "provider": "Onlyplay",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Zombolics",
+    "source": "https://www.betus.com.pa/online-casino/",
+    "limit": "Game title association only; artwork/title card evidence does not prove a live integration."
+  },
+  {
+    "id": "title_big_salmon_run",
+    "provider": "Arrow's Edge",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Big Salmon Run",
+    "source": "https://www.betus.com.pa/online-casino/",
+    "limit": "Game title association only; artwork/title card evidence does not prove a live integration."
+  },
+  {
+    "id": "title_wilderness_wolves",
+    "provider": "Dragon Gaming",
+    "role": "game_content",
+    "kind": "title",
+    "pattern": "Wilderness Wolves",
+    "source": "https://www.betus.com.pa/online-casino/",
+    "limit": "Game title association only; artwork/title card evidence does not prove a live integration."
   }
 ]

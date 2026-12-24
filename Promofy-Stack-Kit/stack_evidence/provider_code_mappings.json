@@ -1,0 +1,11 @@
+{
+  "schema": "provider_code_mappings/1",
+  "description": "Provider integration codes are operator/catalogue-scoped unless independently confirmed global.",
+  "global": {},
+  "operators": {
+    "betus.com.pa": {
+      "BS": "Betsoft",
+      "DRG": "Dragon Gaming"
+    }
+  }
+}

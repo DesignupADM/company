@@ -1,0 +1,270 @@
+{
+  "schema": "operator_benchmark/1",
+  "name": "iGaming operator intelligence baseline",
+  "description": "Labelled operator benchmark from the staged Thrill, Roobet, OlyBet, Casumo, Lussurio and BetUS analyses. Expand to 100 manually verified diverse operator profiles.",
+  "targets": {
+    "operator_count_target": 100,
+    "provider_precision_min": 0.95,
+    "licence_and_entity_matching_precision_min": 0.98,
+    "cross_entity_contamination_rate_max": 0.01,
+    "evidence_reference_coverage_min": 1.0,
+    "collection_success_rate_min": 0.9,
+    "initial_database_size_target": 1000
+  },
+  "cases": [
+    {
+      "domain": "thrill.com",
+      "company_name": "Thrill",
+      "verified_by": "analyst",
+      "verified_at": "2026-12-24",
+      "expected_providers": [
+        "BETBY",
+        "Thrill Originals"
+      ],
+      "expected_primary_entity": "Gravity Unleashed Limitada",
+      "expected_legal_entities": [
+        "Gravity Unleashed Limitada",
+        "Gravity Unleashed B.V."
+      ],
+      "expected_licenses": [
+        "ALSI-202506019-FI1",
+        "OGL/2024/1052/0508",
+        "3-102-923055"
+      ],
+      "forbidden_entities": [
+        "Thrill Pte Ltd",
+        "Thrill Group",
+        "Thrill One",
+        "Thrill Sports",
+        "Thrill Holdings LLC",
+        "Thrill Intermediate LLC"
+      ],
+      "notes": "Crypto casino/sportsbook. Unrelated dating/action-sports/Thrill Holdings funding must remain quarantined."
+    },
+    {
+      "domain": "roobet.com",
+      "company_name": "Roobet",
+      "verified_by": "analyst",
+      "verified_at": "2026-12-24",
+      "expected_providers": [
+        "Amazon CloudFront",
+        "Amazon Web Services",
+        "Bidr",
+        "Cloudflare",
+        "Contentstack",
+        "Curaçao Gaming Authority",
+        "Datadog",
+        "Flagsmith",
+        "Frosmo",
+        "FullStory",
+        "Google",
+        "Inpref",
+        "LiftDSP",
+        "LottieLab",
+        "Match2One",
+        "SEON",
+        "The Trade Desk",
+        "ThrillTech",
+        "VWO"
+      ],
+      "notes": "Technical observation profile without an Exa raw artifact; includes first-party proxied SEON/FullStory and ThrillTech observations."
+    },
+    {
+      "domain": "olybet.eu",
+      "company_name": "OlyBet",
+      "verified_by": "analyst",
+      "verified_at": "2026-12-24",
+      "expected_providers": [
+        "Cloudflare",
+        "Google",
+        "Hotjar",
+        "Microsoft Clarity",
+        "Optimove"
+      ],
+      "expected_primary_entity": "OB Holding 1 OÜ",
+      "expected_legal_entities": [
+        "OB Holding 1 OÜ",
+        "Proton HoldCo S.à r.l.",
+        "Olympic Casino Group Baltija UAB",
+        "Olybet FI OÜ",
+        "Odyssey Europe Holdco S.à r.l.",
+        "MODERN GAMES d.o.o.",
+        "OLYMPIC CASINO SLOVAKIA s.r.o.",
+        "Suertia Interactiva, S.A.",
+        "FP Opérateur",
+        "SIA Olybet Latvia"
+      ],
+      "expected_licenses": [
+        "HKL000510",
+        "HKL000340",
+        "HKT000050",
+        "HKT000049",
+        "108-11/GA/A65682676/SGR",
+        "0060-PS-2023-04-20",
+        "2016-DI-42",
+        "00035/2020",
+        "E-06",
+        "TI-16",
+        "CLASS UP/I-461-01/23-01/22"
+      ],
+      "forbidden_entities": [],
+      "notes": "Group structure and market-specific licensees must remain distinct from the primary Estonian operator."
+    },
+    {
+      "domain": "casumo.com",
+      "company_name": "Casumo",
+      "verified_by": "analyst",
+      "verified_at": "2026-12-24",
+      "expected_providers": [
+        "Cloudflare"
+      ],
+      "expected_contextual_providers": [
+        "Big Time Gaming",
+        "Blueprint Gaming",
+        "Evolution",
+        "GAMOMAT",
+        "Hacksaw Gaming",
+        "NetEnt",
+        "Nolimit City",
+        "Novomatic",
+        "PG Soft",
+        "Play'n GO",
+        "Playson",
+        "Playtech",
+        "Pragmatic Play",
+        "Push Gaming",
+        "Quickspin",
+        "Red Tiger",
+        "Relax Gaming",
+        "Thunderkick",
+        "Yggdrasil Gaming"
+      ],
+      "expected_primary_entity": "Casumo Services Limited",
+      "expected_legal_entities": [
+        "Beragena Limited",
+        "Caramera AB",
+        "Casumo Holding PLC",
+        "Casumo Media Limited",
+        "Casumo Services Limited",
+        "Casumo Spain PLC",
+        "Giga Holdings Limited",
+        "Jocularis Limited",
+        "Keep Limited",
+        "Oddit Limited",
+        "Pret Play Limited",
+        "Rabbit Entertain IT Limited",
+        "Recro Limited",
+        "Tarannis Limited"
+      ],
+      "expected_licenses": [
+        "061549-R-336718-003",
+        "23Si773",
+        "718610859",
+        "GA/2018/029",
+        "MGA/CRP/217/2012-05",
+        "OPIG1239089",
+        "RGL No. 126",
+        "RGL No. 127"
+      ],
+      "forbidden_entities": [],
+      "notes": "Static HTML studio directory is contextual operator disclosure, not technical SDK delivery or game-catalogue evidence; rendered network capture is Cloudflare-restricted."
+    },
+    {
+      "domain": "lussurio1.com",
+      "company_name": "Lussurio",
+      "verified_by": "analyst",
+      "verified_at": "2026-12-24",
+      "expected_providers": [
+        "AMATIC",
+        "Amplitude",
+        "Amusnet",
+        "BGaming",
+        "Belatra",
+        "Customer.io",
+        "Endorphina",
+        "Evolution",
+        "Evoplay",
+        "Ezugi",
+        "GAMOMAT",
+        "Galaxsys",
+        "Gist",
+        "Google",
+        "Hacksaw Gaming",
+        "LiveChat",
+        "Mascot Gaming",
+        "NetEnt",
+        "Nucleus",
+        "Onlyplay",
+        "PG Soft",
+        "Playson",
+        "Pusher",
+        "Quickspin",
+        "SOFTSWISS",
+        "SPRIBE",
+        "Slotmill",
+        "Urgent Games",
+        "Yggdrasil Gaming"
+      ],
+      "expected_contextual_providers": [
+        "AMATIC",
+        "Belatra",
+        "Endorphina",
+        "Evolution",
+        "Hacksaw Gaming",
+        "Nolimit City",
+        "Red Tiger"
+      ],
+      "expected_primary_entity": "Goodwin N.V",
+      "expected_legal_entities": [
+        "Goodwin N.V",
+        "LuckyLuck Limited",
+        "Luckyluck Ltd"
+      ],
+      "expected_licenses": [
+        "OGL/2024/758/0228",
+        "HE 404194"
+      ],
+      "forbidden_entities": [],
+      "notes": "Storefront JSON catalogue and studio/filter evidence; Curaçao licence claim requires register verification."
+    },
+    {
+      "domain": "betus.com.pa",
+      "company_name": "BetUS",
+      "verified_by": "analyst",
+      "verified_at": "2026-12-24",
+      "expected_providers": [
+        "Amazon CloudFront",
+        "Bootstrap",
+        "Comm100",
+        "Datadog",
+        "Fingerprint",
+        "Font Awesome",
+        "Google",
+        "Maze",
+        "Piwik PRO",
+        "SiteScout"
+      ],
+      "expected_contextual_providers": [
+        "Arrow's Edge",
+        "BGaming",
+        "Betsoft",
+        "Dragon Gaming",
+        "Mascot Gaming",
+        "Nucleus",
+        "Onlyplay",
+        "SPRIBE"
+      ],
+      "expected_primary_entity": "MILVUS Ltd",
+      "expected_legal_entities": [
+        "MILVUS Ltd",
+        "Milvus Limited"
+      ],
+      "expected_licenses": [
+        "G20237890",
+        "365/JAZ"
+      ],
+      "forbidden_entities": [],
+      "notes": "Game cards are catalogue observations; provider codes BS/DRG are operator-scoped; first-party Comm100 and frontend/analytics vendors now detected."
+    }
+  ]
+}

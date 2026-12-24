@@ -19,19 +19,27 @@ Stages for each company/domain:
 2b. **External company research** — `Intelligence/runners/exa_runner.py`
    runs focused Exa Deep Search directions (management, funding, licenses,
    company_profile) with structured output schemas and field-level grounding,
-   writing bounded `raw/exa_<domain>.json`. Missing `EXA_API_KEY` records
-   `status: "skipped"` / `reason: "missing_api_key"` without network calls.
-3. **Deterministic analysis** — `tech_stack`, `dns_infra`, `seo_content`,
-   `igaming_stack`, `network_summary`, and `exa_research` write
-   `data/<domain>/analysis/<analyzer>.json` and `final_report.json`.
+   writing bounded `raw/exa_<domain>.json`. A fifth direction,
+   `technology_and_supplier_relationships`, can be added selectively by the
+   enrichment planner (PAM/sportsbook partnerships, CRM/gamification
+   implementations, game aggregation agreements, case studies, migrations)
+   without re-running the four baseline directions. Missing `EXA_API_KEY`
+   records `status: "skipped"` / `reason: "missing_api_key"` without network
+   calls.
+3. **Deterministic analysis (Pass A)** — `tech_stack`, `dns_infra`,
+   `seo_content`, `igaming_stack`, `contextual_evidence`, `regulatory`,
+   `network_summary`, and `exa_research` write
+   `data/<domain>/analysis/<analyzer>.json`.
    - L1–L3 iGaming matching remains AI-free.
    - iGaming registry: `Promofy-Stack-Kit/stack_evidence/rules.json`
-     (276 rules / 139 providers at last update). Rules support host assets,
+     (308 rules / 159 providers at last update; includes 2 generic
+     storefront JSON catalogue extractors). Rules support host assets,
      path/endpoint regexes with optional host/host_suffix/host_prefix/method
      constraints, bundle/server-side GTM paths, redirect-chain tracking,
      inline JS, markup, credits, studio labels and game-title hints.
-     `Promofy-Stack-Indicators.csv` is regenerated from the JSON registry via
-     `python3 Promofy-Stack-Kit/build_registry.py`.
+     `build_registry.py` regenerates `Promofy-Stack-Indicators.csv` plus
+     derived `provider_registry.json`, `game_registry.json` and
+     `provider_code_mappings.json`.
    - `network_summary` emits only sanitized host-level counts and failed/aborted
      request metadata (no paths for successful requests, queries, headers, or
      bodies).
@@ -39,17 +47,76 @@ Stages for each company/domain:
      (`cited_external_claim` / `uncited_external_claim`) with confidence,
      citations, warnings and review flags; raw highlights are never copied out
      of `raw/`.
+   - `contextual_evidence` extracts JSON-LD organizations, studio/provider
+     listings, provider filters and game cards from static HTML. Cards resolve
+     through canonical title/game aliases, reusable game registry, artwork and
+     operator-scoped provider-code mappings (e.g. BetUS `BS` → Betsoft).
+     Contextual/ catalogue evidence stays separate from technical integration
+     proof; robots/challenge pages are skipped.
+   - `regulatory` reads `raw/regulatory_<domain>.json` offline and emits
+     `regulatory_verification` records, source authenticity checks and explicit
+     reconciliation statuses (`licence_claimed`, `official_record_matched`,
+     `official_record_not_found`, `register_unavailable`,
+     `jurisdiction_not_queried`, `enforcement_action_confirmed`,
+     `market_exit_documented`).
+3a. **Shared normalized evidence** — `evidence_normalizer.py` builds one
+   bounded, redacted observation layer per run (`analysis/evidence_normalized.json`):
+   capture/page scope, market, artifact refs, host, redacted path, query keys
+   only, status, first/third-party classification, timestamps and stable
+   evidence IDs. Raw HTML, HAR headers, cookies, bodies and query values are
+   never copied.
+3b. **Two-pass intelligent scope discovery** — `scope_discovery.py` assesses
+   captured scopes and missing intelligence gaps (casino/slots/live dealer,
+   sportsbook, promotions/CRM, loyalty/gamification, privacy/cookie
+   subprocessors, terms/licensing) from Pass A HTML and analyzers. If
+   `two_pass_collection` is enabled, only targeted same-site URLs that can fill
+   gaps are collected in Pass B (`COMPANY_TARGET_URLS`, `COMPANY_TARGETED_ONLY`),
+   then analysis is refreshed. Targets never retain query values.
+3c. **Canonical catalogue resolution** — `catalogue_resolution.py` resolves
+   extracted cards via explicit/provider-code/title/artwork/fuzzy sequence using
+   the shared game registry and operator-scoped code mappings, flagging
+   conflicts/ambiguity for review.
+3d. **Entity resolution before regulatory routing** — `entity_resolution.py`
+   resolves legal entities, brands, domains, licences, typed relationships and
+   people status, quarantines unrelated same-name research claims, and writes
+   `entity_resolution.json`. `regulatory/routing.py` then selects only
+   regulators linked to resolved entities, claimed jurisdictions or licence
+   authorities. Official collection (opt-in `--regulatory`) writes
+   `raw/regulatory_<domain>.json` with the plan, inquiries, source authenticity
+   and reconciliation statuses, and entity resolution is refreshed.
+3e. **Central provider resolution** — `provider_resolution.py` merges
+   technical findings, technology detections, catalogue cards, operator
+   disclosures and external claims into canonical provider records. It keeps
+   relationship stages separate (`technical_delivery`, `catalogue_observation`,
+   `operator_disclosure`, `named_game_attribution`, `external_claim`) and
+   always marks `commercial_contract` as unverified.
+3f. **Selective enrichment planner** — `enrichment_planner.py` maps findings to
+   free/cached actions, targeted paid research, regulator lookups, supplier
+   relationship research or explicit unresolved preservation. It is
+   deterministic, cache-aware (`data/enrichment_cache.json`) and never makes
+   network calls itself.
+   - Post-processing `coverage` distinguishes complete/partial/restricted
+     captures and excludes `robots.txt` from substantive coverage; writes
+     `coverage.json`.
 4. **DeepSeek summary** — `Intelligence/ai_summary.py` sends only a projected,
    bounded digest of the derived report (including derived Exa claims and
-   citations, but no raw highlights) to DeepSeek and writes
-   `analysis/company_intelligence.txt` plus `analysis/ai_analysis.json`.
+   citations, entity resolution, contextual/catalogue/provider resolution,
+   regulatory plans/reconciliation, enrichment/scope plans and coverage, but
+   no raw highlights) to DeepSeek and writes `analysis/company_intelligence.txt`
+   plus `analysis/ai_analysis.json`.
 
 ## Artifacts
 
 ```text
 data/<domain>/
-  raw/       # HTML, HAR, TXT summaries, DNS/TLS JSON, exa_<domain>.json, items JSON
-  analysis/  # per-analyzer JSON (incl. exa_research.json), final_report.json,
+  raw/       # HTML, HAR, TXT summaries, DNS/TLS JSON, exa_<domain>.json,
+             # regulatory_<domain>.json, items JSON
+  analysis/  # per-analyzer JSON (incl. exa_research.json,
+             # contextual_evidence.json, regulatory.json),
+             # evidence_normalized.json, scope_discovery.json,
+             # catalogue_resolution.json, regulatory_plan.json,
+             # entity_resolution.json, provider_resolution.json,
+             # enrichment_plan.json, coverage.json, final_report.json,
              # company_intelligence.txt, ai_analysis.json,
              # history/igaming_stack/*.json
 ```
@@ -91,6 +158,24 @@ python3 -m Intelligence.run_pipeline "Company" example.com --no-infra --no-ai
 
 # Reuse existing Exa raw research without new Exa calls
 python3 -m Intelligence.run_pipeline "Company" example.com --no-scrapy --no-exa
+
+# Query official regulatory registers (network opt-in; jurisdiction-routed after entity resolution)
+python3 -m Intelligence.run_pipeline "Company" example.com --regulatory
+
+# Disable targeted Pass B scope collection or selective fifth Exa direction
+python3 -m Intelligence.run_pipeline "Company" example.com --no-second-pass --no-supplier-research
+```
+
+## Regulatory runner and benchmark
+
+```bash
+# Offline analysis reads raw/regulatory_<domain>.json if present
+python3 -m Intelligence.runners.regulatory_runner casumo.com \
+  --company-name "Casumo" --company-name "Casumo Services Limited" \
+  --company-name "Keep Limited" --company-name "Recro Limited"
+
+# Evaluate labelled operator benchmark and regression metrics
+python3 -m Intelligence.benchmark --output data/benchmark_results.json
 ```
 
 ## Batch runner and pilot cadence

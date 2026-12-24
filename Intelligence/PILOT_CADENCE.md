@@ -53,9 +53,15 @@ recorded in the summary and does not stop the remaining operators. Use
 `--start N` and `--limit N` to slice a list for retries.
 
 After the run, check `completed` / `failed` in `data/batch_day1.json`, then
-review each `data/<domain>/analysis/company_intelligence.txt` and the
-`review_queue` in `final_report.json`. Missing API keys are recorded as
-`skipped`; they do not fail the batch.
+review each `data/<domain>/analysis/company_intelligence.txt`, the
+`review_queue` in `final_report.json`, `entity_resolution.json` (including
+quarantined same-name claims) and `coverage.json` (partial/restricted captures).
+Missing API keys are recorded as `skipped`; they do not fail the batch.
+Add `--regulatory` to the batch/pipeline command to collect official register
+matches (UKGC, MGA, Curaçao, Anjouan, Estonia) during the baseline run.
+After baseline results are available, run `python3 -m Intelligence.benchmark`
+to compare precision/recall, entity/licence matching, contamination and
+coverage against the labelled benchmark profiles.
 
 ## Weekly lightweight sweep — Exa Monitors
 

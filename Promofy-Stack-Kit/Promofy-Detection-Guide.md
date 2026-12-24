@@ -6,18 +6,21 @@
 
 The strongest observable fact is often small. A browser received a match tracker. An operator displayed a game with a studio label. A page contains a button for a loyalty widget. Store those facts independently. They can lead to a good discovery question even when the core platform is unknown.
 
-The regression-tested registry contains **276 rules for 139 distinct provider labels**, with 193 distinct links. This expands the prior CRM and platform mappings. Product labels, parent groups and studios can overlap. The count is a research inventory, not a count of detectable deployments.
+The regression-tested registry contains **308 rules for 159 distinct provider labels** plus **2 generic storefront JSON catalogue extractor templates**, with 213 distinct source links. This expands the prior CRM, platform, storefront, SDK, analytics, frontend and studio mappings. Product labels, parent groups and studios can overlap. The count is a research inventory, not a count of detectable deployments.
 
 | Evidence family | Rules | What the system can say |
 |---|---:|---|
-| Script URLs | 35 | A documented public client resource was referenced or delivered. |
-| Endpoint/path matches | 90 | A documented API endpoint, bundle filename or branded asset path was delivered. |
+| Script URLs | 36 | A documented public client resource was referenced or delivered. |
+| Endpoint/path matches | 106 | A documented API endpoint, bundle filename or branded asset path was delivered. |
 | Calls, commands, paired configuration, imports and component markup | 19 | Markup or inline code refers to a component. |
-| Game supplier labels | 30 | A named supplier appears in a catalogue context. |
-| Exact game titles | 46 | A title matches a documented game. Treat the title alone as a hint. |
+| Game supplier labels | 40 | A named supplier appears in a catalogue context. |
+| Exact game titles | 49 | A title matches a documented game. Treat the title alone as a hint. |
 | Product and vendor credit patterns | 56 | An attribution line names the product or vendor. Check role, brand, market and date. |
+| Storefront JSON catalogue extractors | 2 | Matched public storefront APIs are projected into supplier/title catalogue rows using configured JSON paths. |
 
-The 144 client-side/endpoint rules cover 94 vendor names across scripts, JS bundles, API/path endpoints, inline references and markup. The 56 credit rules cover 31 vendor names, including several with no verified distinctive public web marker in this review. Treat the other provider entries as content or credit evidence. Do not promote every provider label to a network signature without rule-level evidence.
+The 161 client-side/endpoint rules cover 105 vendor names across scripts, JS bundles, API/path endpoints, inline references and markup. The 56 credit rules cover 31 vendor names, including several with no verified distinctive public web marker in this review. Treat the other provider entries as content or credit evidence. Do not promote every provider label to a network signature without rule-level evidence.
+
+Storefront JSON rules (`kind: "json"`) match a documented/observed public JSON API path and project rows with `list_path`, `supplier_paths` and `title_paths` (supporting `$`, dotted keys, `[index]` and `[*]`). Extracted supplier/title pairs are bounded, deduplicated and emitted as catalogue observations; raw response bodies are never exposed. Only row-level fields are recorded, not unrelated response content.
 
 ### Source method
 

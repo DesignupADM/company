@@ -1,0 +1,641 @@
+{
+  "schema": "game_registry/1",
+  "games": [
+    {
+      "id": "game_9_coins",
+      "title": "9 Coins",
+      "provider": "Wazdan",
+      "aliases": [
+        "9 Coins"
+      ],
+      "artwork_slugs": [
+        "9-coins",
+        "9coins"
+      ],
+      "source": "https://wazdan.com/news/partnerships/wazdan-partners-with-8888-bg-to-expand-bulgarian-presence"
+    },
+    {
+      "id": "game_adventures_beyond_wonderland",
+      "title": "Adventures Beyond Wonderland",
+      "provider": "Playtech",
+      "aliases": [
+        "Adventures Beyond Wonderland"
+      ],
+      "artwork_slugs": [
+        "adventures-beyond-wonderland",
+        "adventuresbeyondwonderland"
+      ],
+      "source": "https://www.playtech.com/playtech-launches-adventures-beyond-wonderland-live-casino-headline-game-show/"
+    },
+    {
+      "id": "game_andar_bahar",
+      "title": "Andar Bahar",
+      "provider": "Ezugi",
+      "aliases": [
+        "Andar Bahar"
+      ],
+      "artwork_slugs": [
+        "andar-bahar",
+        "andarbahar"
+      ],
+      "source": "https://games.evolution.com/live-casino/andar-bahar/"
+    },
+    {
+      "id": "game_aviator",
+      "title": "Aviator",
+      "provider": "SPRIBE",
+      "aliases": [
+        "Aviator"
+      ],
+      "artwork_slugs": [
+        "aviator"
+      ],
+      "source": "https://www.spribe.co/games/aviator"
+    },
+    {
+      "id": "game_big_bad_wolf",
+      "title": "Big Bad Wolf",
+      "provider": "Quickspin",
+      "aliases": [
+        "Big Bad Wolf"
+      ],
+      "artwork_slugs": [
+        "big-bad-wolf",
+        "bigbadwolf"
+      ],
+      "source": "https://quickspin.com/slots/big-bad-wolf/"
+    },
+    {
+      "id": "game_big_salmon_run",
+      "title": "Big Salmon Run",
+      "provider": "Arrow's Edge",
+      "aliases": [
+        "Big Salmon Run"
+      ],
+      "artwork_slugs": [
+        "big-salmon-run",
+        "bigsalmonrun"
+      ],
+      "source": "https://www.betus.com.pa/online-casino/"
+    },
+    {
+      "id": "game_black_clover_bell_link",
+      "title": "Black Clover Bell Link",
+      "provider": "EGT Digital",
+      "aliases": [
+        "Black Clover Bell Link"
+      ],
+      "artwork_slugs": [
+        "black-clover-bell-link",
+        "blackcloverbelllink"
+      ],
+      "source": "https://www.egt-digital.com/game/black-clover-bell-link/"
+    },
+    {
+      "id": "game_book_of_dead",
+      "title": "Book of Dead",
+      "provider": "Play'n GO",
+      "aliases": [
+        "Book of Dead"
+      ],
+      "artwork_slugs": [
+        "book-of-dead",
+        "bookofdead"
+      ],
+      "source": "https://www.playngo.com/posts/play-n-go-games-go-live-in-the-netherlands-with-starcasino-nl"
+    },
+    {
+      "id": "game_buffalo_power_2_hold_and_win",
+      "title": "Buffalo Power 2 Hold and Win",
+      "provider": "Playson",
+      "aliases": [
+        "Buffalo Power 2 Hold and Win"
+      ],
+      "artwork_slugs": [
+        "buffalo-power-2-hold-and-win",
+        "buffalopower2holdandwin"
+      ],
+      "source": "https://playson.com/en/games?order=asc&sort=name"
+    },
+    {
+      "id": "game_burning_chilli_x",
+      "title": "Burning Chilli X",
+      "provider": "BGaming",
+      "aliases": [
+        "Burning Chilli X"
+      ],
+      "artwork_slugs": [
+        "burning-chilli-x",
+        "burningchillix"
+      ],
+      "source": "https://b2b.bgaming.com/"
+    },
+    {
+      "id": "game_cash_show",
+      "title": "Cash Show",
+      "provider": "Galaxsys",
+      "aliases": [
+        "Cash Show"
+      ],
+      "artwork_slugs": [
+        "cash-show",
+        "cashshow"
+      ],
+      "source": "https://galaxsys.co/games/cash-show/"
+    },
+    {
+      "id": "game_coin_strike_hold_and_win",
+      "title": "Coin Strike Hold and Win",
+      "provider": "Playson",
+      "aliases": [
+        "Coin Strike Hold and Win"
+      ],
+      "artwork_slugs": [
+        "coin-strike-hold-and-win",
+        "coinstrikeholdandwin"
+      ],
+      "source": "https://www.playson.com/en/game/coin-strike-hold-and-win"
+    },
+    {
+      "id": "game_crazy_time",
+      "title": "Crazy Time",
+      "provider": "Evolution",
+      "aliases": [
+        "Crazy Time"
+      ],
+      "artwork_slugs": [
+        "crazy-time",
+        "crazytime"
+      ],
+      "source": "https://games.evolution.com/live-casino/game-shows/crazy-time/how-to-play/"
+    },
+    {
+      "id": "game_demi_gods_rising",
+      "title": "Demi Gods Rising",
+      "provider": "Spinomenal",
+      "aliases": [
+        "Demi Gods Rising"
+      ],
+      "artwork_slugs": [
+        "demi-gods-rising",
+        "demigodsrising"
+      ],
+      "source": "https://spinomenal.com/portfolio/demi-gods-rising/"
+    },
+    {
+      "id": "game_dragon_s_luck",
+      "title": "Dragon's Luck",
+      "provider": "Red Tiger",
+      "aliases": [
+        "Dragon's Luck"
+      ],
+      "artwork_slugs": [
+        "dragon-s-luck",
+        "dragons-luck",
+        "dragonsluck"
+      ],
+      "source": "https://games.evolution.com/slots/dragons-luck/"
+    },
+    {
+      "id": "game_esqueleto_explosivo",
+      "title": "Esqueleto Explosivo",
+      "provider": "Thunderkick",
+      "aliases": [
+        "Esqueleto Explosivo"
+      ],
+      "artwork_slugs": [
+        "esqueleto-explosivo",
+        "esqueletoexplosivo"
+      ],
+      "source": "https://www.thunderkick.com/what-is-thunderkick/"
+    },
+    {
+      "id": "game_football_super_spins",
+      "title": "Football Super Spins",
+      "provider": "GAMOMAT",
+      "aliases": [
+        "Football Super Spins"
+      ],
+      "artwork_slugs": [
+        "football-super-spins",
+        "footballsuperspins"
+      ],
+      "source": "https://gamomat.com/games/football-super-spins/"
+    },
+    {
+      "id": "game_fortune_tiger",
+      "title": "Fortune Tiger",
+      "provider": "PG Soft",
+      "aliases": [
+        "Fortune Tiger"
+      ],
+      "artwork_slugs": [
+        "fortune-tiger",
+        "fortunetiger"
+      ],
+      "source": "https://www.pgsoft.com/uploads/Games/Pdf/Fortune_Tiger_Gameinformation_EN.pdf#page=2"
+    },
+    {
+      "id": "game_fruit_million",
+      "title": "Fruit Million",
+      "provider": "BGaming",
+      "aliases": [
+        "Fruit Million"
+      ],
+      "artwork_slugs": [
+        "fruit-million",
+        "fruitmillion"
+      ],
+      "source": "https://b2b.bgaming.com/"
+    },
+    {
+      "id": "game_gates_of_olympus",
+      "title": "Gates of Olympus",
+      "provider": "Pragmatic Play",
+      "aliases": [
+        "Gates of Olympus"
+      ],
+      "artwork_slugs": [
+        "gates-of-olympus",
+        "gatesofolympus"
+      ],
+      "source": "https://www.pragmaticplay.com/en/games/gates-of-olympus/"
+    },
+    {
+      "id": "game_golden_fish_tank_2",
+      "title": "Golden Fish Tank 2",
+      "provider": "Yggdrasil Gaming",
+      "aliases": [
+        "Golden Fish Tank 2"
+      ],
+      "artwork_slugs": [
+        "golden-fish-tank-2",
+        "goldenfishtank2"
+      ],
+      "source": "https://yggdrasilgaming.com/news/yggdrasil-boosts-bulgaria-reach-with-bet-bg-deal"
+    },
+    {
+      "id": "game_gonzo_s_quest",
+      "title": "Gonzo's Quest",
+      "provider": "NetEnt",
+      "aliases": [
+        "Gonzo's Quest"
+      ],
+      "artwork_slugs": [
+        "gonzo-s-quest",
+        "gonzos-quest",
+        "gonzosquest"
+      ],
+      "source": "https://games.evolution.com/slots/gonzos-quest/"
+    },
+    {
+      "id": "game_gonzo_s_quest_megaways",
+      "title": "Gonzo's Quest Megaways",
+      "provider": "Red Tiger",
+      "aliases": [
+        "Gonzo's Quest Megaways"
+      ],
+      "artwork_slugs": [
+        "gonzo-s-quest-megaways",
+        "gonzos-quest-megaways",
+        "gonzosquestmegaways"
+      ],
+      "source": "https://redtiger.com/games/gonzos-quest-megaways"
+    },
+    {
+      "id": "game_hand_of_anubis",
+      "title": "Hand of Anubis",
+      "provider": "Hacksaw Gaming",
+      "aliases": [
+        "Hand of Anubis"
+      ],
+      "artwork_slugs": [
+        "hand-of-anubis",
+        "handofanubis"
+      ],
+      "source": "https://www.hacksawgaming.com/news/hacksaw-gaming-makes-landmark-us-market-entry-in-west-virginia-via-rush-street-interactive-collaboration"
+    },
+    {
+      "id": "game_jammin_jars",
+      "title": "Jammin' Jars",
+      "provider": "Push Gaming",
+      "aliases": [
+        "Jammin' Jars"
+      ],
+      "artwork_slugs": [
+        "jammin-jars",
+        "jamminjars"
+      ],
+      "source": "https://www.pushgaming.com/blog/push-gaming-release-deep-sea-themed-slot-razor-shark.html"
+    },
+    {
+      "id": "game_lightning_roulette",
+      "title": "Lightning Roulette",
+      "provider": "Evolution",
+      "aliases": [
+        "Lightning Roulette"
+      ],
+      "artwork_slugs": [
+        "lightning-roulette",
+        "lightningroulette"
+      ],
+      "source": "https://games.evolution.com/live-casino/live-roulette/lightning-roulette/"
+    },
+    {
+      "id": "game_lucky_streak_1",
+      "title": "Lucky Streak 1",
+      "provider": "Endorphina",
+      "aliases": [
+        "Lucky Streak 1"
+      ],
+      "artwork_slugs": [
+        "lucky-streak-1",
+        "luckystreak1"
+      ],
+      "source": "https://endorphina.com/games/lucky-streak-1"
+    },
+    {
+      "id": "game_mahjong_ways",
+      "title": "Mahjong Ways",
+      "provider": "PG Soft",
+      "aliases": [
+        "Mahjong Ways"
+      ],
+      "artwork_slugs": [
+        "mahjong-ways",
+        "mahjongways"
+      ],
+      "source": "https://www.pgsoft.com/uploads/Games/Pdf/MahjongWays_Gameinformation_EN.pdf#page=4"
+    },
+    {
+      "id": "game_money_jar_2",
+      "title": "Money Jar 2",
+      "provider": "Slotmill",
+      "aliases": [
+        "Money Jar 2"
+      ],
+      "artwork_slugs": [
+        "money-jar-2",
+        "moneyjar2"
+      ],
+      "source": "https://slotmill.com/games/money-jar-2"
+    },
+    {
+      "id": "game_money_train_2",
+      "title": "Money Train 2",
+      "provider": "Relax Gaming",
+      "aliases": [
+        "Money Train 2"
+      ],
+      "artwork_slugs": [
+        "money-train-2",
+        "moneytrain2"
+      ],
+      "source": "https://www.relax-gaming.com/news/2020/08/relax-gaming-to-roll-out-biggest-release-of-the-year-with-money-train-2"
+    },
+    {
+      "id": "game_money_train_3",
+      "title": "Money Train 3",
+      "provider": "Relax Gaming",
+      "aliases": [
+        "Money Train 3"
+      ],
+      "artwork_slugs": [
+        "money-train-3",
+        "moneytrain3"
+      ],
+      "source": "https://www.relax-gaming.com/news/2022/09/relax-gamings-biggest-slot-release-of-the-year-money-train-3-arrives-at-the-station"
+    },
+    {
+      "id": "game_penalty_shoot_out_super_cup",
+      "title": "Penalty Shoot-out Super Cup",
+      "provider": "Evoplay",
+      "aliases": [
+        "Penalty Shoot-out Super Cup"
+      ],
+      "artwork_slugs": [
+        "penalty-shoot-out-super-cup",
+        "penaltyshootoutsupercup"
+      ],
+      "source": "https://evoplay.games/media/news/first-time-entry-into-the-azerbaijani-market-via-az%C9%99rlotereya-ojsc/"
+    },
+    {
+      "id": "game_pink_elephants",
+      "title": "Pink Elephants",
+      "provider": "Thunderkick",
+      "aliases": [
+        "Pink Elephants"
+      ],
+      "artwork_slugs": [
+        "pink-elephants",
+        "pinkelephants"
+      ],
+      "source": "https://www.thunderkick.com/what-is-thunderkick/"
+    },
+    {
+      "id": "game_power_of_gods_egypt",
+      "title": "Power of Gods Egypt",
+      "provider": "Wazdan",
+      "aliases": [
+        "Power of Gods Egypt"
+      ],
+      "artwork_slugs": [
+        "power-of-gods-egypt",
+        "powerofgodsegypt"
+      ],
+      "source": "https://wazdan.com/news/partnerships/wazdan-partners-with-8888-bg-to-expand-bulgarian-presence"
+    },
+    {
+      "id": "game_razor_shark",
+      "title": "Razor Shark",
+      "provider": "Push Gaming",
+      "aliases": [
+        "Razor Shark"
+      ],
+      "artwork_slugs": [
+        "razor-shark",
+        "razorshark"
+      ],
+      "source": "https://www.pushgaming.com/blog/push-gaming-release-deep-sea-themed-slot-razor-shark.html"
+    },
+    {
+      "id": "game_reactoonz",
+      "title": "Reactoonz",
+      "provider": "Play'n GO",
+      "aliases": [
+        "Reactoonz"
+      ],
+      "artwork_slugs": [
+        "reactoonz"
+      ],
+      "source": "https://www.playngo.com/games/reactoonz"
+    },
+    {
+      "id": "game_rich_wilde_and_the_book_of_dead",
+      "title": "Rich Wilde and the Book of Dead",
+      "provider": "Play'n GO",
+      "aliases": [
+        "Rich Wilde and the Book of Dead"
+      ],
+      "artwork_slugs": [
+        "rich-wilde-and-the-book-of-dead",
+        "richwildeandthebookofdead"
+      ],
+      "source": "https://www.playngo.com/games/rich-wilde-and-the-book-of-dead"
+    },
+    {
+      "id": "game_san_quentin_xways",
+      "title": "San Quentin xWays",
+      "provider": "Nolimit City",
+      "aliases": [
+        "San Quentin xWays"
+      ],
+      "artwork_slugs": [
+        "san-quentin-xways",
+        "sanquentinxways"
+      ],
+      "source": "https://nolimitcity.com/games/san-quentin"
+    },
+    {
+      "id": "game_seventy_seven",
+      "title": "Seventy Seven",
+      "provider": "Swintt",
+      "aliases": [
+        "Seventy Seven"
+      ],
+      "artwork_slugs": [
+        "seventy-seven",
+        "seventyseven"
+      ],
+      "source": "https://swintt.com/games/seventy-seven"
+    },
+    {
+      "id": "game_shining_crown",
+      "title": "Shining Crown",
+      "provider": "Amusnet",
+      "aliases": [
+        "Shining Crown"
+      ],
+      "artwork_slugs": [
+        "shining-crown",
+        "shiningcrown"
+      ],
+      "source": "https://www.amusnet.com/games/online-casino/shining-crown"
+    },
+    {
+      "id": "game_starburst",
+      "title": "Starburst",
+      "provider": "NetEnt",
+      "aliases": [
+        "Starburst"
+      ],
+      "artwork_slugs": [
+        "starburst"
+      ],
+      "source": "https://games.evolution.com/netent-slots/"
+    },
+    {
+      "id": "game_sun_of_egypt",
+      "title": "Sun of Egypt",
+      "provider": "3 Oaks Gaming",
+      "aliases": [
+        "Sun of Egypt"
+      ],
+      "artwork_slugs": [
+        "sun-of-egypt",
+        "sunofegypt"
+      ],
+      "source": "https://3oaks.com/game/sun_of_egypt"
+    },
+    {
+      "id": "game_sweet_bonanza",
+      "title": "Sweet Bonanza",
+      "provider": "Pragmatic Play",
+      "aliases": [
+        "Sweet Bonanza"
+      ],
+      "artwork_slugs": [
+        "sweet-bonanza",
+        "sweetbonanza"
+      ],
+      "source": "https://www.pragmaticplay.com/en/games/sweet-bonanza-slot/"
+    },
+    {
+      "id": "game_sweet_bonanza_candyland",
+      "title": "Sweet Bonanza CandyLand",
+      "provider": "Pragmatic Play",
+      "aliases": [
+        "Sweet Bonanza CandyLand"
+      ],
+      "artwork_slugs": [
+        "sweet-bonanza-candyland",
+        "sweetbonanzacandyland"
+      ],
+      "source": "https://www.pragmaticplay.com/en/live-casino/sweet-bonanza-candyland/"
+    },
+    {
+      "id": "game_vikings_go_berzerk",
+      "title": "Vikings Go Berzerk",
+      "provider": "Yggdrasil Gaming",
+      "aliases": [
+        "Vikings Go Berzerk"
+      ],
+      "artwork_slugs": [
+        "vikings-go-berzerk",
+        "vikingsgoberzerk"
+      ],
+      "source": "https://yggdrasilgaming.com/news/yggdrasil-boosts-bulgaria-reach-with-bet-bg-deal"
+    },
+    {
+      "id": "game_wanted_dead_or_a_wild",
+      "title": "Wanted Dead or a Wild",
+      "provider": "Hacksaw Gaming",
+      "aliases": [
+        "Wanted Dead or a Wild"
+      ],
+      "artwork_slugs": [
+        "wanted-dead-or-a-wild",
+        "wanteddeadorawild"
+      ],
+      "source": "https://www.hacksawgaming.com/games/wanted-dead-or-a-wild"
+    },
+    {
+      "id": "game_wheel_of_fortune",
+      "title": "Wheel of Fortune",
+      "provider": "BetGames",
+      "aliases": [
+        "Wheel of Fortune"
+      ],
+      "artwork_slugs": [
+        "wheel-of-fortune",
+        "wheeloffortune"
+      ],
+      "source": "https://www.betgames.tv/game/wheel-of-fortune/"
+    },
+    {
+      "id": "game_wilderness_wolves",
+      "title": "Wilderness Wolves",
+      "provider": "Dragon Gaming",
+      "aliases": [
+        "Wilderness Wolves"
+      ],
+      "artwork_slugs": [
+        "wilderness-wolves",
+        "wildernesswolves"
+      ],
+      "source": "https://www.betus.com.pa/online-casino/"
+    },
+    {
+      "id": "game_zombolics",
+      "title": "Zombolics",
+      "provider": "Onlyplay",
+      "aliases": [
+        "Zombolics"
+      ],
+      "artwork_slugs": [
+        "zombolics"
+      ],
+      "source": "https://www.betus.com.pa/online-casino/"
+    }
+  ]
+}

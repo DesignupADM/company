@@ -104,6 +104,28 @@ class NetworkSummaryTests(unittest.TestCase):
         self.assertEqual(result["failed_requests"][0]["path"], "/app-api/flags/")
         self.assertNotIn("SECRET", json.dumps(result))
 
+    def test_failed_request_opaque_path_tokens_are_redacted(self):
+        token = "A" * 120
+        (self.raw / "network_example.com.har").write_text(
+            json.dumps({
+                "log": {
+                    "entries": [{
+                        "request": {
+                            "method": "GET",
+                            "url": f"https://example.com/cdn-cgi/challenge-platform/h/g/pat/{token}?apiKey=SECRET",
+                        },
+                        "response": {"status": 401, "content": {"mimeType": "text/plain"}},
+                    }]
+                }
+            }),
+            encoding="utf-8",
+        )
+        result = network_summary_analyze(self.raw)
+        path = result["failed_requests"][0]["path"]
+        self.assertIn("[REDACTED]", path)
+        self.assertNotIn(token, path)
+        self.assertNotIn("SECRET", json.dumps(result))
+
 
 if __name__ == "__main__":
     unittest.main()

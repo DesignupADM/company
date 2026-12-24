@@ -56,6 +56,14 @@ TECH_FINGERPRINTS: Dict[str, List[re.Pattern]] = {
     "web-vitals": [re.compile(r"web-vitals", re.I)],
     "video.js": [re.compile(r"vjs\.zencdn\.net|video\.min\.js", re.I)],
     "google-maps": [re.compile(r"maps\.googleapis?\.com/|maps/api/js", re.I)],
+    "bootstrap": [re.compile(r"bootstrap(?:-[\d.]+)?(?:\.min)?\.(?:js|css)", re.I)],
+    "font-awesome": [re.compile(r"fontawesome(?:-[\d.]+)?(?:\.min)?\.css", re.I)],
+    "comm100": [re.compile(r"comm100", re.I)],
+    "piwik-pro": [re.compile(r"piwik\.pro|piwikpro", re.I)],
+    "maze": [re.compile(r"maze\.co/|maze-universal-loader|mazeUniversalSnippet", re.I)],
+    "datadog": [re.compile(r"datadoghq-browser-agent\.com|datadog-rum|datadog-logs", re.I)],
+    "site-scout": [re.compile(r"sitescout\.com", re.I)],
+    "amazon-cloudfront": [re.compile(r"cloudfront\.net", re.I)],
 
     # CDNs
     "cloudflare-cdn": [re.compile(r"cloudflare", re.I)],
@@ -86,6 +94,9 @@ HTML_MARKER_PATTERNS: Dict[str, List[re.Pattern]] = {
     ],
     "fastly-bot-protection": [
         re.compile(r"/_fs-ch-[a-z0-9]+/", re.I),
+    ],
+    "fingerprint": [
+        re.compile(r"fpcdn\.io|fptls\.com|fpjs\.io", re.I),
     ],
 }
 
@@ -205,12 +216,21 @@ def _extract_inline_scripts(html: str) -> List[str]:
 
 
 def _extract_stylesheets(html: str) -> List[str]:
-    """Extract href URLs from <link> stylesheet tags."""
+    """Extract href URLs from <link> stylesheet tags (attribute order agnostic)."""
     stylesheets = []
-    for m in re.finditer(r'<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"', html, re.I):
-        stylesheets.append(m.group(1))
-    for m in re.finditer(r'<link[^>]+rel="[^"]*stylesheet[^"]*"[^>]+href="([^"]+)"', html, re.I):
-        stylesheets.append(m.group(1))
+    for tag in re.finditer(r"<link\b[^>]*>", html, re.I):
+        attrs = {
+            key.lower(): value
+            for key, value in re.findall(
+                r'([a-zA-Z0-9_:-]+)\s*=\s*["\']([^"\']*)["\']',
+                tag.group(0),
+                re.S,
+            )
+        }
+        rel = attrs.get("rel", "").lower()
+        href = attrs.get("href", "").strip()
+        if "stylesheet" in rel and href:
+            stylesheets.append(href)
     return stylesheets
 
 
@@ -377,6 +397,21 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
             stylesheets = _extract_stylesheets(html)
             if stylesheets:
                 results["signals"]["html_stylesheets"] = stylesheets
+                for tech, patterns in TECH_FINGERPRINTS.items():
+                    matched = []
+                    for pattern in patterns:
+                        matched.extend(
+                            stylesheet[:500]
+                            for stylesheet in stylesheets
+                            if pattern.search(stylesheet)
+                        )
+                    if matched:
+                        matched = list(dict.fromkeys(matched))[:20]
+                        if tech not in results["detected_technologies"]:
+                            results["detected_technologies"].append(tech)
+                        results["signals"].setdefault(tech, []).append(
+                            {"source": "html_stylesheet", "matches": matched}
+                        )
 
             # Meta tags
             meta = _extract_meta(html)

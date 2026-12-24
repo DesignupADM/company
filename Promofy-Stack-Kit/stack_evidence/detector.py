@@ -1,5 +1,6 @@
 """Public display evidence only. No network, script execution, active testing or CRM writes."""
 
+import base64
 import hashlib
 import json
 import re
@@ -16,6 +17,7 @@ VERSION = hashlib.sha256(DATA).hexdigest()[:16]
 RULES = json.loads(DATA)
 HOSTS, INDEX = defaultdict(list), defaultdict(dict)
 PATHS = []
+JSON_RULES = []
 JS, TAGS = [], []
 BUDGET = 16 * 1024 * 1024
 SCOPES = {"home", "casino", "sports", "promotions", "loyalty", "terms", "other"}
@@ -55,6 +57,8 @@ for r in RULES:
         HOSTS[h].append((asset_path("/" + path), r))
     elif k == "path":
         PATHS.append((re.compile(v), r))
+    elif k == "json":
+        JSON_RULES.append((re.compile(v), r))
     elif k in ("title", "studio", "credit"):
         for a in v.split(","):
             label = norm(a)
@@ -79,9 +83,10 @@ def _safe_url(raw):
         return None
     try:
         p = urlsplit("https:" + raw if raw.startswith("//") else raw)
-        if p.scheme not in ("http", "https") or p.username is not None:
+        if p.scheme not in ("http", "https", "ws", "wss") or p.username is not None:
             return None
-        if p.port not in (None, 443 if p.scheme == "https" else 80):
+        default_port = 443 if p.scheme in ("https", "wss") else 80
+        if p.port not in (None, default_port):
             return None
         host = (p.hostname or "").lower().removesuffix(".")
     except ValueError:
@@ -99,6 +104,233 @@ def match_asset(raw):
     for pat, rule in HOSTS.get(host, ()):
         if pat.fullmatch(p.path):
             yield rule
+
+
+def match_html_path(raw):
+    """Match path rules against a script/stylesheet URL found in HTML.
+
+    This allows first-party hosted vendor endpoints (for example Comm100's
+    /miscellaneous/Comm100SharedJs) to be classified from static markup even
+    when the crawler has no full browser HAR for that request.
+    """
+    if not isinstance(raw, str) or not raw.strip() or len(raw) > 16384:
+        return
+    raw = raw.strip()
+    host = ""
+    if raw.startswith("//") or "://" in raw:
+        parsed = _safe_url("https:" + raw if raw.startswith("//") else raw)
+        if not parsed:
+            return
+        p, host = parsed
+        path = p.path or "/"
+    else:
+        path = urlsplit(raw).path or "/"
+    for pat, rule in PATHS:
+        if not pat.fullmatch(path):
+            continue
+        if not host and any(rule.get(key) for key in ("host", "host_suffix", "host_prefix")):
+            continue
+        if host and not _host_constraints_match(rule, host):
+            continue
+        if not host and rule.get("host"):
+            continue
+        yield rule
+
+
+def _host_constraints_match(rule, host):
+    rule_host = str(rule.get("host") or "").lower().strip(".")
+    if rule_host and host != rule_host:
+        return False
+    suffix = rule.get("host_suffix")
+    if suffix:
+        suffixes = suffix if isinstance(suffix, list) else [suffix]
+        if not any(host.endswith(str(item).lower()) for item in suffixes):
+            return False
+    prefix = rule.get("host_prefix")
+    if prefix:
+        prefixes = prefix if isinstance(prefix, list) else [prefix]
+        if not any(host.startswith(str(item).lower()) for item in prefixes):
+            return False
+    return True
+
+
+def _json_url_matches(raw):
+    """Return True when a HAR URL could match any JSON catalogue rule."""
+    if not JSON_RULES:
+        return False
+    parsed = _safe_url(raw)
+    if not parsed:
+        return False
+    p, host = parsed
+    path = p.path or "/"
+    for pat, rule in JSON_RULES:
+        if pat.fullmatch(path) and _host_constraints_match(rule, host):
+            return True
+    return False
+
+
+def _parse_json_path(value):
+    """Parse a bounded JSON path: $, .key, [index], [*], ['key']."""
+    if value in (None, ""):
+        return []
+    if not isinstance(value, str) or len(value) > 240:
+        return None
+    if value == "$":
+        return []
+    tokens = []
+    i = 1 if value.startswith("$") else 0
+    while i < len(value):
+        char = value[i]
+        if char == ".":
+            i += 1
+            start = i
+            while i < len(value) and value[i] not in ".[":
+                i += 1
+            key = value[start:i]
+            if not key:
+                return None
+            tokens.append(("key", key))
+        elif char == "[":
+            end = value.find("]", i)
+            if end < 0:
+                return None
+            inside = value[i + 1:end].strip()
+            if inside == "*":
+                tokens.append(("wild", None))
+            elif inside.isdigit():
+                tokens.append(("index", int(inside)))
+            elif len(inside) >= 2 and inside[0] in ("'", '"') and inside[-1] == inside[0]:
+                tokens.append(("key", inside[1:-1]))
+            else:
+                return None
+            i = end + 1
+        else:
+            start = i
+            while i < len(value) and value[i] not in ".[":
+                i += 1
+            key = value[start:i]
+            if not key:
+                return None
+            tokens.append(("key", key))
+    return tokens
+
+
+def _json_select(node, tokens):
+    if not tokens:
+        yield node
+        return
+    kind, value = tokens[0]
+    rest = tokens[1:]
+    if kind == "key":
+        if isinstance(node, dict) and value in node:
+            yield from _json_select(node[value], rest)
+    elif kind == "wild":
+        if isinstance(node, list):
+            for item in node:
+                yield from _json_select(item, rest)
+    elif kind == "index":
+        if isinstance(node, list) and 0 <= value < len(node):
+            yield from _json_select(node[value], rest)
+
+
+def _json_rule_paths(rule, stem):
+    raw = rule.get(stem + "_paths")
+    if raw is None:
+        raw = rule.get(stem + "_path") or rule.get(stem + "_key") or []
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, list):
+        return []
+    return [item for item in raw if isinstance(item, str) and item][:10]
+
+
+def _json_field_value(row, paths):
+    for path in paths:
+        tokens = _parse_json_path(path)
+        if tokens is None:
+            continue
+        for value in _json_select(row, tokens):
+            if isinstance(value, str) and value.strip():
+                return value.strip()[:240]
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                return str(value)[:240]
+    return ""
+
+
+def _json_rows(data, rule):
+    tokens = _parse_json_path(rule.get("list_path", "$"))
+    if tokens is None:
+        return []
+    rows = []
+    for value in _json_select(data, tokens):
+        if isinstance(value, dict):
+            rows.append(value)
+        elif isinstance(value, list):
+            rows.extend(item for item in value if isinstance(item, dict))
+        if len(rows) > 50000:
+            break
+    return rows[:50000]
+
+
+def _process_json_entry(out, entry):
+    if not JSON_RULES:
+        return
+    parsed = _safe_url(entry.get("url"))
+    if not parsed:
+        return
+    p, host = parsed
+    path = p.path or "/"
+    method = str(entry.get("method") or "").upper()
+    if method not in ("GET", "POST"):
+        return
+    status = entry.get("status")
+    if not isinstance(status, int) or not (200 <= status < 300):
+        return
+    mime = str(entry.get("mime") or "").split(";")[0].strip().lower()
+    if mime not in ("application/json", "text/json") and not mime.endswith("+json"):
+        return
+    payload = entry.get("payload")
+    if not isinstance(payload, str):
+        return
+    if len(payload) > 4 * 1024 * 1024:
+        out.warnings.add("json_catalogue_over_budget")
+        return
+    encoding = entry.get("encoding")
+    if encoding == "base64":
+        try:
+            payload = base64.b64decode(payload, validate=True).decode("utf-8")
+        except Exception:
+            out.warnings.add("json_catalogue_invalid")
+            return
+    elif encoding:
+        out.warnings.add("json_catalogue_invalid")
+        return
+    try:
+        data = json.loads(payload)
+    except Exception:
+        out.warnings.add("json_catalogue_invalid")
+        return
+    matched_any = False
+    for pat, rule in JSON_RULES:
+        if not pat.fullmatch(path):
+            continue
+        methods = rule.get("methods") or ["GET"]
+        if method not in methods:
+            continue
+        if not _host_constraints_match(rule, host):
+            continue
+        matched_any = True
+        supplier_paths = _json_rule_paths(rule, "supplier")
+        title_paths = _json_rule_paths(rule, "title")
+        rows = _json_rows(data, rule)
+        if len(rows) >= 50000:
+            out.warnings.add("json_catalogue_truncated")
+        for row in rows:
+            supplier = _json_field_value(row, supplier_paths)
+            title = _json_field_value(row, title_paths)
+            out.add_json_row(rule, supplier, title)
+    if not matched_any:
+        return
 
 
 # Lightweight lexer. Preserve string literals only for exact command and
@@ -160,6 +392,49 @@ class Result:
         self.dismissed = defaultdict(set)
         self.catalogue_count = 0
         self.pending_redirects = defaultdict(set)
+        self.json_catalogue = None
+
+    def add_json_row(self, rule, source, title):
+        source = source.strip() if isinstance(source, str) else ""
+        title = title.strip() if isinstance(title, str) else ""
+        if not source and not title:
+            return
+        if self.json_catalogue is None:
+            self.json_catalogue = {
+                "rules": set(),
+                "records": 0,
+                "suppliers": set(),
+                "titles": set(),
+                "pairs": set(),
+            }
+        stats = self.json_catalogue
+        stats["rules"].add(str(rule.get("id") or ""))
+        stats["records"] += 1
+        if source:
+            stats["suppliers"].add(source)
+        if title:
+            stats["titles"].add(title)
+            if source:
+                stats["pairs"].add((source, title))
+        self.game(source, title, str(rule.get("origin") or "json_catalogue"))
+
+    def json_catalogue_summary(self):
+        if self.json_catalogue is None:
+            return None
+        stats = self.json_catalogue
+        return {
+            "rules": sorted(item for item in stats["rules"] if item),
+            "records": stats["records"],
+            "unique_suppliers": len(stats["suppliers"]),
+            "suppliers": sorted(stats["suppliers"])[:500],
+            "unique_titles": len(stats["titles"]),
+            "titles": sorted(stats["titles"])[:500],
+            "unique_pairs": len(stats["pairs"]),
+            "pairs": [
+                {"supplier": supplier, "title": title}
+                for supplier, title in sorted(stats["pairs"])[:500]
+            ],
+        }
 
     def finalize(self):
         for rule_id, targets in sorted(self.pending_redirects.items()):
@@ -235,7 +510,7 @@ class Result:
                 self.pending_redirects[rule["id"]].add((target_host, target_path))
                 continue
             if not isinstance(status, int) or not (
-                status == 304 or (200 <= status < 300)
+                status in (101, 304) or (200 <= status < 300)
             ):
                 self.warnings.add("asset_not_successful")
                 self.dismissed[rule["id"]].add("asset_not_successful")
@@ -250,7 +525,9 @@ class Result:
             followed = bool(pending and (host, path) in pending)
             if followed:
                 pending.discard((host, path))
-            if status == 304:
+            if status == 101:
+                evidence = "endpoint_response"
+            elif status == 304:
                 evidence = "endpoint_revalidation"
             elif followed:
                 evidence = "redirect_followed"
@@ -407,9 +684,17 @@ class Page(HTMLParser):
             if "src" in a:
                 for rule in match_asset(a.get("src")):
                     self.out.add(rule, "script_tag")
+                for rule in match_html_path(a.get("src")):
+                    self.out.add(rule, "script_tag")
             else:
                 self.script = []
             return
+        if tag == "link":
+            rel = (a.get("rel") or "").lower()
+            href = a.get("href")
+            if href and ("stylesheet" in rel or "preconnect" in rel or "dns-prefetch" in rel):
+                for rule in match_html_path(href):
+                    self.out.add(rule, "stylesheet_tag" if "stylesheet" in rel else "resource_hint_tag")
         for rule in TAGS:
             v = rule["pattern"]
             if rule["kind"] == "element" and tag == v:
@@ -513,7 +798,16 @@ def analyze(
             meta["html_processed"] = True
         if har is not None:
             stats = harvest(
-                har, out.observe, page_ref, public_games=public_games, game=out.game
+                har,
+                out.observe,
+                page_ref,
+                public_games=public_games,
+                game=out.game,
+                json_matcher=_json_url_matches if JSON_RULES else None,
+                json_processor=(
+                    (lambda entry, out=out: _process_json_entry(out, entry))
+                    if JSON_RULES else None
+                ),
             )
             out.warnings.update(stats.pop("warnings"))
             meta["har"] = stats
@@ -524,7 +818,7 @@ def analyze(
                 out.game(row.get("supplier"), row.get("title"), "catalogue")
     out.finalize()
     meta["catalogue_records"] = out.catalogue_count
-    return {
+    result = {
         "schema": 1,
         "coverage": meta,
         "warnings": sorted(out.warnings),
@@ -533,3 +827,7 @@ def analyze(
         "findings": list(out.rows()),
         "primary_providers": {},
     }
+    json_summary = out.json_catalogue_summary()
+    if json_summary is not None:
+        result["json_catalogue"] = json_summary
+    return result

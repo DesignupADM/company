@@ -15,6 +15,7 @@ import logging
 import os
 import threading
 import time
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 import requests
@@ -87,42 +88,52 @@ def _run_outside_event_loop(fn):
     return result["value"]
 
 
-def _events_to_har(events: list, url: str, title: str, html: str) -> dict:
-    """Build a HAR 1.2 document from BAP response events."""
-    ctype_by_url = {}
-    for e in events:
-        hdrs = e.get("headers") or []
-        ctype = ""
-        for h in hdrs:
-            if isinstance(h, dict) and str(h.get("name", "")).lower() == "content-type":
-                ctype = h.get("value", "")
-                break
-        ctype_by_url[e.get("url", "")] = ctype
+def _utc_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
+
+def _events_to_har(
+    events: list, url: str, title: str, html: str, final_url: str = None
+) -> dict:
+    """Build a HAR 1.2 document from BAP response events."""
     entries = []
     for e in events:
         ev_url = e.get("url", "")
         status = e.get("status", 0)
         etype = e.get("type", "other")
         headers = e.get("headers") or []
-        ctype = ctype_by_url.get(ev_url, "")
+        ctype = ""
+        content_length = 0
+        redirect_url = ""
+        for h in headers:
+            if not isinstance(h, dict):
+                continue
+            name = str(h.get("name", "")).lower()
+            value = h.get("value", "")
+            if name == "content-type":
+                ctype = value
+            elif name == "location" and value and not redirect_url:
+                redirect_url = str(value)
+            elif name == "content-length":
+                try:
+                    content_length = int(value or 0)
+                except Exception:
+                    content_length = 0
         body_text = ""
-        size = 0
-        # Only the main document body is available from BAP; embed it.
-        if etype == "document" and status == 200 and ev_url == url and html:
+        size = content_length
+        # Only the main document body is available from BAP; embed it on the
+        # initial or final document URL (challenge solves may redirect).
+        if (
+            etype == "document"
+            and status == 200
+            and html
+            and ev_url in {url, final_url or url}
+        ):
             body_text = html
             size = len(html)
-        else:
-            for h in headers:
-                if isinstance(h, dict) and str(h.get("name", "")).lower() == "content-length":
-                    try:
-                        size = int(h.get("value", 0))
-                    except Exception:
-                        size = 0
-                    break
         entries.append({
             "pageref": "page_1",
-            "startedDateTime": time.strftime("%Y-%m-%dT%H:%M:%S.%fZ", time.gmtime()),
+            "startedDateTime": _utc_iso(),
             "request": {
                 "method": e.get("method", "GET"),
                 "url": ev_url,
@@ -139,7 +150,7 @@ def _events_to_har(events: list, url: str, title: str, html: str) -> dict:
                 "headers": headers,
                 "content": {"size": size, "mimeType": ctype, "text": body_text},
                 "cookies": [],
-                "redirectURL": "",
+                "redirectURL": redirect_url,
                 "headersSize": -1,
                 "bodySize": size,
             },
@@ -153,7 +164,7 @@ def _events_to_har(events: list, url: str, title: str, html: str) -> dict:
             "creator": {"name": "ScrapyHAR-BrowserlessBAP", "version": "1.0.0"},
             "pages": [{
                 "id": "page_1",
-                "startedDateTime": time.strftime("%Y-%m-%dT%H:%M:%S.%fZ", time.gmtime()),
+                "startedDateTime": _utc_iso(),
                 "title": title,
                 "url": url,
                 "hits": 1,
@@ -163,13 +174,13 @@ def _events_to_har(events: list, url: str, title: str, html: str) -> dict:
     }
 
 
-def _write_bap_har(events, url, title, html, har_path, html_path=None):
+def _write_bap_har(events, url, title, html, har_path, html_path=None, final_url=None):
     os.makedirs(os.path.dirname(os.path.abspath(har_path)), exist_ok=True)
     if html_path and html:
         os.makedirs(os.path.dirname(os.path.abspath(html_path)), exist_ok=True)
         with open(html_path, "w", encoding="utf-8") as f:
             f.write(html)
-    har = _events_to_har(events, url, title, html)
+    har = _events_to_har(events, url, title, html, final_url=final_url)
     with open(har_path, "w", encoding="utf-8") as f:
         json.dump(har, f, indent=2, default=str)
     txt_path = har_to_txt(har_path)
@@ -253,7 +264,10 @@ def _browser_fetch_impl(
 
             if har_path:
                 try:
-                    network_har = _write_bap_har(events, url, title, html, har_path, html_path=html_path)
+                    network_har = _write_bap_har(
+                        events, url, title, html, har_path,
+                        html_path=html_path, final_url=page.url,
+                    )
                 except Exception as e:
                     logger.warning("Browserless BAP HAR write failed: %s", e)
 
@@ -279,8 +293,8 @@ def browser_fetch(
 ) -> dict:
     """Load *url* in Browserless BAP browser, solve challenge, return HTML.
 
-    If *har_path* is given, reconnects over CDP after solving and records the
-    full browser network HAR + HTML + TXT for the reloaded page.
+    If *har_path* is given, serializes the BAP response events into a local
+    HAR 1.2 document plus HTML and TXT summary files.
 
     Returns {"html", "title", "solve_result", "network_har"?}. Raises on failure.
     """

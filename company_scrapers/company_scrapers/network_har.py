@@ -15,6 +15,45 @@ from urllib.parse import parse_qsl, unquote, urlencode, urlparse, urlsplit, urlu
 
 logger = logging.getLogger(__name__)
 
+_SENSITIVE_QUERY_KEYS = {
+    "apikey", "api_key", "key", "token", "access_token", "secret", "password",
+    "session", "sessionid", "session_id", "visitorguid", "visitorid",
+    "visitor_id", "user_id", "userid", "uid", "uuid", "request_uuid",
+    "transactionid", "cntr_transactionid", "email", "gclid", "fbclid",
+    "cuid", "cid", "sid", "siteid", "site_id", "visitor_guid",
+}
+
+
+def redact_url(url: str) -> str:
+    """Mask sensitive query values before writing URL summaries/logs."""
+    if not isinstance(url, str) or not url:
+        return ""
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return "[REDACTED_URL]"
+    pairs = parse_qsl(parsed.query, keep_blank_values=True)
+    redacted = []
+    changed = False
+    for key, value in pairs:
+        if key.casefold() in _SENSITIVE_QUERY_KEYS:
+            redacted.append((key, "[REDACTED]"))
+            changed = True
+        else:
+            redacted.append((key, value))
+    query = urlencode(redacted, doseq=True) if changed else parsed.query
+    path_parts = []
+    for segment in (parsed.path or "/").split("/"):
+        if len(segment) >= 64 and not segment.endswith((".js", ".css", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".woff", ".woff2")):
+            path_parts.append("[REDACTED]")
+            changed = True
+        else:
+            path_parts.append(segment)
+    path = "/".join(path_parts) or "/"
+    if not changed:
+        return url
+    return urlunsplit((parsed.scheme, parsed.netloc, path, query, parsed.fragment))
+
 
 def normalize_domain(domain: str) -> str:
     clean = domain.lower().replace("https://", "").replace("http://", "").replace("www.", "")
@@ -81,7 +120,7 @@ def har_to_txt(har_path: str, txt_path: str = None) -> str:
         status = res.get("status", "")
         method = req.get("method", "")
         mime = content.get("mimeType", "")
-        url = req.get("url", "")
+        url = redact_url(req.get("url", ""))
         lines.append(f"{status} | {method} | {mime} | {url}")
 
     os.makedirs(os.path.dirname(os.path.abspath(txt_path)), exist_ok=True)

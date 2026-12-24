@@ -1,0 +1,68 @@
+"""Tests for substantive collection coverage reporting."""
+import tempfile
+import unittest
+from pathlib import Path
+
+from Intelligence.coverage import build_coverage
+
+
+class CoverageTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.raw = Path(tmp.name) / "data" / "example.com" / "raw"
+        self.raw.mkdir(parents=True)
+
+    def test_robots_and_restricted_captures_are_distinguished(self):
+        results = {
+            "igaming_stack": {
+                "captures": [
+                    {"capture_id": "example.com__robots.txt_1", "scope": "other",
+                     "outcome": "no_match_in_capture", "reason": None, "warnings": [],
+                     "coverage": {"restricted": False, "html_processed": True}},
+                    {"capture_id": "network_example.com", "scope": "home",
+                     "outcome": "review_observations", "reason": None, "warnings": [],
+                     "coverage": {"restricted": False, "html_processed": True}},
+                    {"capture_id": "network_challenge.com", "scope": "home",
+                     "outcome": "incomplete", "reason": "access_restricted",
+                     "warnings": ["restricted_capture_skipped"],
+                     "coverage": {"restricted": True, "html_processed": False}},
+                    {"capture_id": "example.com_promotions_1", "scope": "promotions",
+                     "outcome": "no_match_in_capture", "reason": None,
+                     "warnings": ["large_inline_omitted"],
+                     "coverage": {"restricted": False, "html_processed": True}},
+                ]
+            }
+        }
+        coverage = build_coverage("example.com", self.raw, results)
+        self.assertEqual(coverage["status"], "partial")
+        self.assertEqual(coverage["substantive_pages_total"], 3)
+        self.assertEqual(coverage["substantive_pages_completed"], 2)
+        self.assertEqual(coverage["restricted_captures"], 1)
+        self.assertEqual(coverage["partial_captures"], 1)
+        self.assertEqual(coverage["robots_files_ignored"], 1)
+        self.assertEqual(coverage["substantive_page_coverage"], 0.6667)
+        self.assertTrue(coverage["collection_success"])
+
+    def test_robots_only_is_not_substantive_coverage(self):
+        results = {
+            "igaming_stack": {
+                "captures": [{
+                    "capture_id": "example.com__robots.txt_1",
+                    "scope": "other",
+                    "outcome": "no_match_in_capture",
+                    "reason": None,
+                    "warnings": [],
+                    "coverage": {"restricted": False, "html_processed": True},
+                }]
+            }
+        }
+        coverage = build_coverage("example.com", self.raw, results)
+        self.assertEqual(coverage["status"], "no_substantive_pages")
+        self.assertEqual(coverage["substantive_pages_total"], 0)
+        self.assertEqual(coverage["robots_files_ignored"], 1)
+        self.assertFalse(coverage["collection_success"])
+
+
+if __name__ == "__main__":
+    unittest.main()

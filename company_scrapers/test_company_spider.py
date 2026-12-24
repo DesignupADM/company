@@ -103,6 +103,35 @@ class CompanySpiderConfigTests(unittest.TestCase):
         scheme._configure()
         self.assertEqual(scheme.start_url, "http://example.com/")
 
+        targeted = CompanySpider(
+            domain="example.com",
+            target_urls='[{"url":"https://example.com/odds/","scope":"sports"}]',
+        )
+        targeted._configure()
+        self.assertEqual(
+            targeted.target_urls,
+            [("https://example.com/odds/", "sports")],
+        )
+
+
+class CompanySpiderScopedLinkTests(unittest.TestCase):
+    def test_prefers_primary_product_page_over_guide(self):
+        from scrapy.http import HtmlResponse
+
+        spider = CompanySpider(domain="example.com")
+        spider._configure()
+        html = (
+            "<html><body>"
+            '<a href="/casino-guide/">Casino Guide</a>'
+            '<a href="/online-casino/">Online Casino</a>'
+            '<a href="/sportsbook/">Sportsbook</a>'
+            "</body></html>"
+        )
+        response = HtmlResponse("https://example.com/", body=html.encode())
+        links = dict((scope, url) for url, scope in spider._scoped_links(response))
+        self.assertEqual(links["casino"], "https://example.com/online-casino/")
+        self.assertEqual(links["sports"], "https://example.com/sportsbook/")
+
 
 class CompanySpiderCrawlTests(unittest.TestCase):
     @classmethod

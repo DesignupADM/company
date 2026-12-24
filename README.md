@@ -93,6 +93,12 @@ domain using structured output schemas and field-level grounding:
 - **licenses** — gambling/gaming/financial licenses, registrations and regulators
 - **company_profile** — legal entity, registration, HQ, brands, markets and news
 
+A selective fifth direction, **technology_and_supplier_relationships**, can be
+run by itself when the enrichment planner identifies PAM/sportsbook, CRM,
+gamification, game-aggregation, migration or supplier case-study gaps. It is
+merged into the existing Exa artifact without re-running the four baseline
+directions and is never triggered automatically for every company.
+
 Results are bounded and written to `raw/exa_<domain>.json` (per-direction
 status, result metadata, bounded highlights, structured content and grounding).
 API keys are never stored. `EXA_SEARCH_TYPE` defaults to `deep`; only bounded
@@ -114,10 +120,22 @@ See `Intelligence/EXA_RESEARCH.md`.
 | `seo_content` | Page titles, headings, meta tags, Open Graph, Twitter cards and JSON-LD. |
 | `igaming_stack` | Promofy evidence engine results: findings, provider summary, evidence states, review queue, history comparison and warnings. |
 | `network_summary` | Sanitized host-level counts, status/MIME distribution, aborted count and failed/aborted request paths. No successful URL paths, query strings, headers or bodies. |
-| `exa_research` | External research directions (management, funding, licenses, company profile), grounded external claims with citations/confidence/evidence state, warnings, limitations and review flags. No raw highlights. |
+| `exa_research` | External research directions (management, funding, licenses, company profile plus selective supplier relationships), grounded external claims with citations/confidence/evidence state, warnings, limitations and review flags. No raw highlights. |
+| `contextual_evidence` | JSON-LD organizations, studio/provider listings/filters and game cards with title/artwork/operator-code catalogue resolution. |
+| `regulatory` | Offline normalized official-register records, source authenticity checks and claim/record reconciliation statuses. |
+
+**Orchestration/resolution layer:** `evidence_normalizer.py` (shared redacted
+evidence), `scope_discovery.py` (two-pass targeted collection),
+`catalogue_resolution.py` + reusable `game_registry.json` /
+`provider_registry.json` / `provider_code_mappings.json`,
+`entity_resolution.py`, `regulatory/routing.py` (jurisdiction-aware routing
+after entity resolution), `provider_resolution.py` (canonical provider merge
+with separate relationship stages) and `enrichment_planner.py` (deterministic-
+first, cache-aware selective research). See `Intelligence/PIPELINE.md` and
+`Intelligence/ROADMAP_IMPLEMENTATION.md`.
 
 **Current iGaming registry:** `Promofy-Stack-Kit/stack_evidence/rules.json`
-with **276 rules / 139 providers** (hash `9a63857efd9e51e7`). See
+with **308 rules / 159 providers** (hash `2353b66747424bae`; includes 2 generic storefront JSON catalogue extractor rules). See
 `Intelligence/IGAMING_ANALYSIS.md` and `Promofy-Stack-Kit/` for evidence
 semantics.
 
@@ -150,13 +168,27 @@ Intelligence/
   batch_runner.py          # sequential CSV batch runner for operator lists
   ai_summary.py            # DeepSeek summary stage
   report_builder.py        # final_report.json assembly
-  analyzers/               # tech_stack, dns_infra, seo_content, igaming_stack, network_summary, exa_research
-  runners/                 # scrapy_runner.py, infra_runner.py, exa_runner.py
+  evidence.py              # shared bounded evidence-record model
+  evidence_normalizer.py   # shared redacted capture/request observation layer
+  scope_discovery.py       # two-pass scope gap assessment and targeted URLs
+  catalogue_resolution.py  # reusable game/artwork/operator-code resolution
+  provider_resolution.py   # canonical provider merge and relationship stages
+  enrichment_planner.py    # selective, cache-aware research actions
+  entity_resolution.py     # legal entities, brands, licences, relationships, funding quarantine
+  coverage.py              # substantive coverage vs robots/restricted/partial captures
+  benchmark.py             # labelled profile benchmark and regression metrics
+  benchmarks/
+    operator_benchmark.json
+  analyzers/               # tech_stack, dns_infra, seo_content, igaming_stack,
+                           # contextual_evidence, regulatory, network_summary, exa_research
+  regulatory/              # official adapters (UKGC, MGA, Curaçao, Anjouan, Estonia) + routing/statuses
+  runners/                 # scrapy_runner.py, infra_runner.py, exa_runner.py, regulatory_runner.py
   tests/
   PIPELINE.md
   IGAMING_ANALYSIS.md
   EXA_RESEARCH.md
   PILOT_CADENCE.md
+  ROADMAP_IMPLEMENTATION.md
 
 company_scrapers/
   company_scrapers/
@@ -171,11 +203,14 @@ company_scrapers/
   README.md
 
 Promofy-Stack-Kit/
-  stack_evidence/rules.json            # canonical 276-rule registry
+  stack_evidence/rules.json            # canonical 308-rule registry
+  stack_evidence/provider_registry.json # canonical provider aliases/roles
+  stack_evidence/game_registry.json    # reusable game title/artwork aliases
+  stack_evidence/provider_code_mappings.json # operator-scoped integration codes
   stack_evidence/detector.py           # evidence engine
   stack_evidence/har.py                # streaming HAR metadata + redirect fields
   Promofy-Stack-Indicators.csv         # generated analyst view
-  build_registry.py                    # regenerate CSV from JSON
+  build_registry.py                    # regenerate CSV and derived registries from JSON
   tests/
   Promofy-Detection-Guide.md
 
@@ -228,7 +263,28 @@ PYTHONPATH=. python3 -m Intelligence.run_pipeline "Company" example.com --no-inf
 
 # Reuse existing Exa raw research (skip new paid Exa calls)
 PYTHONPATH=. python3 -m Intelligence.run_pipeline "Company" example.com --no-scrapy --no-exa
+
+# Query official regulatory register adapters before analysis (network)
+PYTHONPATH=. python3 -m Intelligence.run_pipeline "Company" example.com --regulatory
 ```
+
+### Evidence, entity resolution, regulatory and benchmark tools
+
+```bash
+# Collect normalized official-register matches into raw/regulatory_<domain>.json
+PYTHONPATH=. python3 -m Intelligence.runners.regulatory_runner casumo.com \
+  --company-name "Casumo" --company-name "Casumo Services Limited" \
+  --company-name "Keep Limited" --company-name "Recro Limited"
+
+# Score labelled operator profiles (precision/recall, entity/licence matching,
+# contamination, evidence references, substantive coverage)
+PYTHONPATH=. python3 -m Intelligence.benchmark \
+  --dataset Intelligence/benchmarks/operator_benchmark.json \
+  --reports-root data --output data/benchmark_results.json
+```
+
+See `Intelligence/ROADMAP_IMPLEMENTATION.md` for the first strategic-review
+implementation tranche and remaining roadmap.
 
 ### Batch runs
 
@@ -264,7 +320,12 @@ The pipeline writes:
 ```text
 data/<domain>/analysis/<analyzer>.json
 data/<domain>/raw/exa_<domain>.json              # Exa raw research artifact
+data/<domain>/raw/regulatory_<domain>.json       # optional official-register snapshot
 data/<domain>/analysis/exa_research.json         # normalized external claims
+data/<domain>/analysis/contextual_evidence.json   # JSON-LD + studio/provider listings
+data/<domain>/analysis/regulatory.json            # normalized regulatory records
+data/<domain>/analysis/entity_resolution.json     # entities/relationships/evidence
+data/<domain>/analysis/coverage.json              # substantive collection coverage
 data/<domain>/analysis/final_report.json
 data/<domain>/analysis/company_intelligence.txt   # when DeepSeek key is present
 data/<domain>/analysis/ai_analysis.json

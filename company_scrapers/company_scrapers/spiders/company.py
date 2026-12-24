@@ -18,6 +18,7 @@ Run from the Scrapy project directory:
 
 from __future__ import annotations
 
+import json
 import re
 from urllib.parse import urlparse, urlunparse
 
@@ -48,7 +49,8 @@ _SCOPES = (
         "loyalty", "vip", "rewards", "reward", "gamification",
     })),
     ("terms", frozenset({
-        "terms", "conditions", "condition", "legal",
+        "terms", "conditions", "condition", "legal", "privacy", "cookie",
+        "cookies", "subprocessor", "subprocessors",
     })),
 )
 
@@ -59,6 +61,13 @@ _SKIP_PATH_TOKENS = frozenset({
 })
 
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+# Prefer primary product pages (e.g. /online-casino/) over informational
+# articles/guides when both fall into the same scope bucket.
+_LOW_PRIORITY_PATH_TOKENS = frozenset({
+    "guide", "guides", "news", "blog", "article", "articles", "review",
+    "reviews", "how", "learn",
+})
 
 
 def _tokens(value: str) -> set[str]:
@@ -135,6 +144,7 @@ class CompanySpider(scrapy.Spider):
         start_url: str | None = None,
         scheme: str | None = None,
         url: str | None = None,
+        target_urls: str | None = None,
         *args,
         **kwargs,
     ):
@@ -143,12 +153,15 @@ class CompanySpider(scrapy.Spider):
         self._arg_company_name = company_name
         self._arg_start_url = start_url or url
         self._arg_scheme = scheme
+        self._arg_target_urls = target_urls
         self._configured = False
         self.domain = ""
         self.company_name = ""
         self.start_url = ""
         self.max_scoped_pages = 5
         self.follow_scoped_links = True
+        self.target_urls: list[tuple[str, str]] = []
+        self.targeted_only = False
 
     @classmethod
     def from_crawler(cls, crawler, *args, **kwargs):
@@ -242,6 +255,32 @@ class CompanySpider(scrapy.Spider):
         self.follow_scoped_links = self._setting_bool(
             "COMPANY_FOLLOW_SCOPED_LINKS", True
         )
+        raw_targets = (
+            self._arg_target_urls
+            or self._setting("COMPANY_TARGET_URLS")
+            or ""
+        )
+        parsed_targets: list[tuple[str, str]] = []
+        if isinstance(raw_targets, str) and raw_targets.strip():
+            try:
+                loaded = json.loads(raw_targets)
+            except ValueError:
+                loaded = [line.strip() for line in raw_targets.splitlines() if line.strip()]
+            if isinstance(loaded, str):
+                loaded = [loaded]
+            for item in loaded or []:
+                if isinstance(item, dict):
+                    url = str(item.get("url") or "").strip()
+                    scope = str(item.get("scope") or "other").strip() or "other"
+                else:
+                    url = str(item or "").strip()
+                    scope = "other"
+                if url.startswith(("http://", "https://")):
+                    parsed_targets.append((url, scope if scope in {
+                        "home", "casino", "sports", "promotions", "loyalty", "terms", "other"
+                    } else "other"))
+        self.target_urls = parsed_targets[:10]
+        self.targeted_only = self._setting_bool("COMPANY_TARGETED_ONLY", False) and bool(self.target_urls)
         self._configured = True
 
     # ------------------------------------------------------------------
@@ -250,7 +289,7 @@ class CompanySpider(scrapy.Spider):
 
     async def start(self):
         self._configure()
-        if not self.start_url:
+        if not self.start_url and not self.target_urls:
             self.logger.error(
                 "CompanySpider needs a domain or start_url; pass "
                 "-a domain=example.com or -s DOMAIN=example.com"
@@ -261,12 +300,24 @@ class CompanySpider(scrapy.Spider):
             self.company_name or self.domain,
             self.start_url,
         )
-        yield scrapy.Request(
-            self.start_url,
-            callback=self.parse,
-            dont_filter=True,
-            meta={"page_scope": "home", "is_home": True},
-        )
+        if self.start_url and not self.targeted_only:
+            yield scrapy.Request(
+                self.start_url,
+                callback=self.parse,
+                dont_filter=True,
+                meta={"page_scope": "home", "is_home": True},
+            )
+        for target_url, target_scope in self.target_urls:
+            yield scrapy.Request(
+                target_url,
+                callback=self.parse,
+                dont_filter=True,
+                meta={
+                    "page_scope": target_scope,
+                    "is_home": target_scope == "home",
+                    "targeted_pass": True,
+                },
+            )
 
     def parse(self, response):
         if not hasattr(response, "css"):
@@ -353,6 +404,7 @@ class CompanySpider(scrapy.Spider):
             keywords = dict(_SCOPES)[scope]
             score = (
                 0 if (path_tokens & keywords) else 1,
+                1 if (path_tokens & _LOW_PRIORITY_PATH_TOKENS) else 0,
                 len(path_tokens),
                 len(clean_url),
             )

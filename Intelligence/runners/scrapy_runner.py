@@ -82,6 +82,8 @@ def run_scrapy(
     raw_dir: Path,
     spider_name: str = "company",
     extra_settings: Optional[Dict[str, Any]] = None,
+    target_urls: Optional[List[Dict[str, str]]] = None,
+    targeted_only: bool = False,
 ) -> Dict[str, Any]:
     """Run Scrapy crawl for a single company/domain and capture raw artifacts.
 
@@ -109,6 +111,10 @@ def run_scrapy(
         "COMPANY_NAME": company_name,
         "DOMAIN": domain,
     }
+    if target_urls:
+        settings_map["COMPANY_TARGET_URLS"] = json.dumps(target_urls[:10], ensure_ascii=False)
+        if targeted_only:
+            settings_map["COMPANY_TARGETED_ONLY"] = True
     if extra_settings:
         settings_map.update(extra_settings)
 

@@ -59,8 +59,8 @@ class IgamingStackAnalyzerTests(unittest.TestCase):
         )
         self.assertEqual(result["evidence_state_counts"]["catalogue_pair"], 3)
         self.assertEqual(result["excluded_assets"], {"fast_track": ["asset_not_successful"]})
-        self.assertEqual(result["registry"]["rule_count"], 276)
-        self.assertEqual(result["registry"]["provider_count"], 139)
+        self.assertEqual(result["registry"]["rule_count"], 308)
+        self.assertEqual(result["registry"]["provider_count"], 159)
         self.assertEqual(result["history"]["baseline"], True)
         self.assertEqual(result["layers"]["L4_commercial_verification"]["ai_calls"], 0)
 
@@ -221,6 +221,25 @@ class IgamingStackAnalyzerTests(unittest.TestCase):
         self.assertEqual(result["coverage"]["restricted_captures"], 1)
         self.assertEqual(result["findings"], [])
 
+    def test_rendered_page_with_cloudflare_jsd_snippet_is_classified(self):
+        # Cloudflare's JSD injection references /cdn-cgi/challenge-platform/
+        # inside ordinary fully rendered pages (e.g. olybet.eu). Only compact
+        # challenge documents should be treated as restricted.
+        filler = "<!-- page content -->" * 3000
+        (self.raw / "network_example.com.html").write_text(
+            "<html><body>"
+            + filler
+            + "<script>var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js';</script>"
+            + "<script>_smartico.init('x')</script>"
+            + "</body></html>",
+            encoding="utf-8",
+        )
+        result = igaming_stack_analyze(self.raw)
+        capture = result["captures"][0]
+        self.assertNotEqual(capture["reason"], "access_restricted")
+        self.assertNotIn("restricted_capture_skipped", result["warnings"])
+        self.assertEqual([f["provider"] for f in capture["findings"]], ["Smartico"])
+
     def test_country_block_iframe_is_restricted(self):
         (self.raw / "network_example.com.html").write_text(
             "<html><body><iframe src='https://countryblock.example/'>"
@@ -336,6 +355,20 @@ class IgamingStackAnalyzerTests(unittest.TestCase):
         self.assertEqual(capture["warnings"], ["manifest_config_invalid"])
         self.assertEqual(capture["findings"], [])
         self.assertEqual(result["findings"], [])
+
+    def test_geolocation_service_unavailable_page_is_restricted(self):
+        (self.raw / "network_example.com.html").write_text(
+            "<html><head><title>Service Unavailable</title></head><body>"
+            "<p>We are unable to serve you right now due to geolocation.</p>"
+            "<script>_smartico.init('x')</script></body></html>",
+            encoding="utf-8",
+        )
+        result = igaming_stack_analyze(self.raw)
+        capture = result["captures"][0]
+        self.assertEqual(capture["outcome"], "incomplete")
+        self.assertEqual(capture["reason"], "access_restricted")
+        self.assertEqual(capture["findings"], [])
+        self.assertIn("restricted_capture_skipped", result["warnings"])
 
     def test_manifest_restricted_flag_skips_classification(self):
         self._install_fixture()

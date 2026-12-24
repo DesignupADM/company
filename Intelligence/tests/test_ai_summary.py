@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from Intelligence.ai_summary import build_ai_context, run_ai_summary
+from Intelligence.ai_summary import SYSTEM_PROMPT, build_ai_context, run_ai_summary
 
 
 class AiSummaryTests(unittest.TestCase):
@@ -60,7 +60,7 @@ class AiSummaryTests(unittest.TestCase):
             },
             "igaming_stack": {
                 "schema": "igaming_stack/1",
-                "registry": {"rule_count": 276, "provider_count": 139},
+                "registry": {"rule_count": 308, "provider_count": 159},
                 "coverage": {
                     "captures_total": 1,
                     "completed_captures": 1,
@@ -188,6 +188,210 @@ class AiSummaryTests(unittest.TestCase):
         self.assertEqual(
             failed["matched_technologies"], ["fastly-bot-protection"]
         )
+
+    def test_context_cross_links_vendor_subdomains_and_failed_hosts(self):
+        report = {
+            "domain": "lussurio1.com",
+            "igaming_stack": {
+                "findings": [
+                    {
+                        "provider": "Customer.io",
+                        "component": "web_tracking",
+                        "state": "asset_delivered",
+                        "signals": [{"rule": "cio_eu"}],
+                    },
+                    {
+                        "provider": "LiveChat",
+                        "component": "customer_support",
+                        "state": "asset_delivered",
+                        "signals": [{"rule": "livechat"}],
+                    },
+                    {
+                        "provider": "Gist",
+                        "component": "onsite_messaging",
+                        "state": "redirect_followed",
+                        "signals": [{"rule": "gist_web_loader"}],
+                    },
+                ],
+            },
+            "network_summary": {
+                "total_entries": 5,
+                "external_hosts": [
+                    {"host": "track-eu.customer.io", "requests": 1,
+                     "status_counts": {"-1": 1}, "mime_types": [["x-unknown", 1]]},
+                    {"host": "api.livechatinc.com", "requests": 2,
+                     "status_counts": {"200": 2}, "mime_types": [["application/javascript", 2]]},
+                    {"host": "consumer.cloud.gist.build", "requests": 1,
+                     "status_counts": {"200": 1}, "mime_types": [["application/javascript", 1]]},
+                ],
+                "failed_requests": [{
+                    "host": "track-eu.customer.io",
+                    "path": "/events/page.gif",
+                    "method": "GET",
+                    "status": "-1",
+                    "count": 1,
+                }],
+            },
+        }
+        context = build_ai_context(report, company_name="Lussurio")
+        network = context["network_observation"]
+        by_host = {row["host"]: row for row in network["external_hosts"]}
+        self.assertEqual(by_host["track-eu.customer.io"]["matched_providers"], ["Customer.io"])
+        self.assertEqual(by_host["api.livechatinc.com"]["matched_providers"], ["LiveChat"])
+        self.assertEqual(by_host["consumer.cloud.gist.build"]["matched_providers"], ["Gist"])
+        failed = network["failed_requests"][0]
+        self.assertEqual(failed["matched_providers"], ["Customer.io"])
+
+    def test_context_projects_igaming_json_catalogue_summary(self):
+        report = {
+            "domain": "lussurio1.com",
+            "igaming_stack": {
+                "findings": [],
+                "provider_summary": {},
+                "review_queue": [],
+                "coverage": {},
+                "json_catalogue": {
+                    "rules": ["json_storefront_producer_list", "json_storefront_lobby_games"],
+                    "records": 439,
+                    "unique_suppliers": 113,
+                    "suppliers": ["AMATIC", "EVOLUTION"],
+                    "unique_titles": 236,
+                    "titles": ["Le Viking"],
+                    "unique_pairs": 240,
+                    "pairs": [{"supplier": "HACKSAW", "title": "Le Viking"}],
+                },
+            },
+        }
+        context = build_ai_context(report, company_name="Lussurio")
+        json_catalogue = context["igaming_stack"]["json_catalogue"]
+        self.assertEqual(json_catalogue["records"], 439)
+        self.assertEqual(json_catalogue["unique_pairs"], 240)
+        self.assertEqual(
+            json_catalogue["pairs"],
+            [{"supplier": "HACKSAW", "title": "Le Viking"}],
+        )
+        self.assertIn("json_catalogue", SYSTEM_PROMPT)
+
+    def test_context_projects_entity_resolution_contextual_regulatory_and_coverage(self):
+        report = {
+            "domain": "thrill.com",
+            "entity_resolution": {
+                "schema": "entity_resolution/1",
+                "primary_entity": {
+                    "entity_id": "thrill.com:gravity-unleashed-limitada",
+                    "name": "Gravity Unleashed Limitada",
+                    "jurisdictions": ["Costa Rica"],
+                    "registration_numbers": ["3-102-923055"],
+                },
+                "entities": [{
+                    "entity_id": "thrill.com:gravity-unleashed-limitada",
+                    "name": "Gravity Unleashed Limitada",
+                    "is_primary": True,
+                }],
+                "brands": ["Thrill"],
+                "domains": ["thrill.com"],
+                "licenses": [{
+                    "license_number": "ALSI-202506019-FI1",
+                    "holder_name": "Gravity Unleashed Limitada",
+                    "verification_status": "official_register_match",
+                    "source_url": "https://anjouangaming.com/public-register/license-register/",
+                }],
+                "relationships": [{
+                    "type": "uses_provider",
+                    "target": "BETBY",
+                    "confidence": "medium",
+                }],
+                "people": [{
+                    "name": "Byron Petzer",
+                    "role": "Founder",
+                    "status": "current_claimed",
+                    "is_current": True,
+                    "decision_maker_candidate": True,
+                }],
+                "funding": {
+                    "funding_rounds": [{"round": "Seed", "amount": "EUR 1M"}],
+                    "excluded_funding_rounds": [{
+                        "round": "Seed (different entity: Thrill Pte Ltd, not thrill.com)",
+                        "reason": "unrelated_entity_marker:different entity",
+                    }],
+                    "excluded_count": 1,
+                    "status_notes": [],
+                    "known_investors": [],
+                },
+                "excluded_research_claims": [{
+                    "direction": "funding",
+                    "field": "funding_rounds[1]",
+                    "reason": "unrelated_entity_marker:different entity",
+                }],
+                "evidence_summary": {"total": 3},
+                "warnings": ["unrelated_research_claims_excluded"],
+            },
+            "contextual_evidence": {
+                "schema": "contextual_evidence/1",
+                "status": "completed",
+                "totals": {"substantive_pages": 1, "robots_files_ignored": 1},
+                "provider_summary": {
+                    "Playtech": {
+                        "provider": "Playtech",
+                        "registry_provider": "Playtech",
+                        "in_registry": True,
+                        "labels": ["Playtech"],
+                        "listing_types": ["marketing_studio_list"],
+                        "scopes": ["casino"],
+                        "markets": ["en-gb"],
+                    }
+                },
+                "structured_entities": [{"name": "Example", "legal_name": "Example Ltd"}],
+                "pages": [{"page_url": "https://example.com/", "scope": "home"}],
+            },
+            "regulatory": {
+                "schema": "regulatory/1",
+                "status": "collected",
+                "summary": {"record_count": 1},
+                "records": [{
+                    "source_id": "anjouan",
+                    "source_name": "Anjouan Gaming Authority",
+                    "jurisdiction": "Anjouan",
+                    "holder_name": "Gravity Unleashed Limitada",
+                    "license_number": "ALSI-202506019-FI1",
+                    "status": "valid",
+                    "domains": ["thrill.com"],
+                    "evidence_state": "regulatory_verification",
+                    "verification_status": "official_register_match",
+                    "entity_match_basis": "domain",
+                    "entity_match_confidence": "high",
+                }],
+                "source_results": [{"source_id": "anjouan", "status": "completed"}],
+            },
+            "coverage": {
+                "schema": "coverage/1",
+                "status": "partial",
+                "substantive_pages_total": 2,
+                "substantive_pages_completed": 1,
+                "restricted_captures": 1,
+                "robots_files_ignored": 1,
+                "substantive_page_coverage": 0.5,
+                "collection_success": True,
+            },
+            "metadata": {"generated_at": "2026-12-24T00:00:00+00:00"},
+        }
+        context = build_ai_context(report, company_name="Thrill")
+        self.assertEqual(
+            context["entity_resolution"]["primary_entity"]["name"],
+            "Gravity Unleashed Limitada",
+        )
+        self.assertEqual(
+            context["entity_resolution"]["funding"]["excluded_funding_rounds"][0]["reason"],
+            "unrelated_entity_marker:different entity",
+        )
+        self.assertEqual(context["coverage"]["status"], "partial")
+        self.assertEqual(context["contextual_evidence"]["provider_summary"]["Playtech"]["in_registry"], True)
+        self.assertEqual(context["regulatory"]["records"][0]["verification_status"], "official_register_match")
+        self.assertIn("excluded_funding_rounds", SYSTEM_PROMPT)
+        self.assertIn("contextual_evidence", SYSTEM_PROMPT)
+        self.assertIn("robots.txt", SYSTEM_PROMPT)
+        serialized = json.dumps(context)
+        self.assertNotIn("RAW_HTML", serialized)
 
     @patch("requests.post")
     def test_deepseek_request_writes_txt_and_metadata(self, mock_post):

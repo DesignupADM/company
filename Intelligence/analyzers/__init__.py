@@ -8,6 +8,8 @@ from .seo_content import analyze as seo_content_analyze
 from .igaming_stack import analyze as igaming_stack_analyze
 from .network_summary import analyze as network_summary_analyze
 from .exa_research import analyze as exa_research_analyze
+from .contextual_evidence import analyze as contextual_evidence_analyze
+from .regulatory import analyze as regulatory_analyze
 
 __all__ = [
     "BaseAnalyzer",
@@ -17,4 +19,6 @@ __all__ = [
     "igaming_stack_analyze",
     "network_summary_analyze",
     "exa_research_analyze",
+    "contextual_evidence_analyze",
+    "regulatory_analyze",
 ]

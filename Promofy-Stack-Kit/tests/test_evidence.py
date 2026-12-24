@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from stack_evidence import PublicGames, analyze
-from stack_evidence.detector import RULES
+from stack_evidence.detector import JSON_RULES, RULES
 
 HERE = Path(__file__).resolve().parents[1]
 OPT = "https://sdk.optimove.net/v2/websdk/?client=PRIVATE"
@@ -67,6 +67,8 @@ class TestEvidence(unittest.TestCase):
         for r in RULES:
             k, v = r["kind"], r["pattern"]
             with self.subTest(rule=r["id"]):
+                if k == "json":
+                    continue
                 if k == "path":
                     url = r["sample"]
                     self.assertIn(
@@ -138,6 +140,113 @@ class TestEvidence(unittest.TestCase):
                 "cloudflare_turnstile_api",
             }.issubset(signals(analyze(har=self.save(rows))))
         )
+    def test_new_storefront_sdk_and_studio_rules(self):
+        rows = [
+            event(
+                "https://cdn.softswiss.net/i/s4/hacksaw/LeViking94.png",
+                mime="image/png",
+            ),
+            event("https://code.gist.build/web/3.31.1/gist.min.js"),
+            event(
+                "https://flag.lab.amplitude.com/sdk/v2/flags",
+                mime="application/json",
+            ),
+            event(
+                "wss://ws-eu.pusher.com/app/demo?protocol=7",
+                mime="text/plain",
+                status=101,
+            ),
+        ]
+        got = signals(analyze(har=self.save(rows)))
+        self.assertTrue(
+            {
+                "softswiss_cdn",
+                "gist_web_loader",
+                "amplitude_hosts",
+                "pusher_realtime",
+            }.issubset(got)
+        )
+        self.assertIn("studio_amatic", found('<li data-game-provider="AMATIC"></li>'))
+        self.assertIn("studio_belatra", found('<li data-game-provider="Belatra"></li>'))
+
+    def test_new_first_party_and_frontend_rules(self):
+        html = (
+            '<link href="/cdn/libs/css/fontawesome-5.13.0.min.css" rel="stylesheet">'
+            '<link rel="preconnect" href="https://fpcdn.io">'
+            '<script src="/miscellaneous/Comm100SharedJs"></script>'
+            '<script src="https://vue.example.com/livechat.ashx?siteId=310"></script>'
+        )
+        got = found(html)
+        self.assertIn("font_awesome_assets", got)
+        self.assertIn("comm100_first_party", got)
+        self.assertIn("fingerprint_hosts", got)
+        self.assertEqual(
+            signals(analyze(
+                har=self.save([event(
+                    "https://www.datadoghq-browser-agent.com/eu1/v5/datadog-rum.js"
+                )])
+            )) & {"datadog_browser_rum"},
+            {"datadog_browser_rum"},
+        )
+
+    def test_json_storefront_catalogue_rules(self):
+        producer_body = [
+            {"id": 1, "name": "EVOLUTION", "displayName": "EVOLUTION", "private": "PRIVATE"},
+            {"id": 2, "name": "AMATIC", "displayName": "AMATIC"},
+            {"id": 3, "name": "TINY", "displayName": "TINY"},
+            {"id": 4, "name": "BELATRA", "displayName": "Belatra"},
+        ]
+        lobby_body = [{
+            "lobbyGames": [
+                {
+                    "game": {
+                        "title": "Sweet Bonanza",
+                        "producer": {"displayName": "PRAGMATIC PLAY"},
+                        "private": "PRIVATE",
+                    }
+                },
+                {
+                    "game": {
+                        "title": "Le Viking",
+                        "producer": {"displayName": "HACKSAW"},
+                    }
+                },
+            ]
+        }]
+        rows = [
+            event(
+                "https://lussurio1.com/api/front/producer/list",
+                mime="application/json;charset=utf-8",
+                body=json.dumps(producer_body),
+            ),
+            event(
+                "https://lussurio1.com/api/front/lobby?country=en",
+                mime="application/json;charset=utf-8",
+                body=json.dumps(lobby_body),
+            ),
+        ]
+        result = analyze(har=self.save(rows), scope="home")
+        summary = result["json_catalogue"]
+        self.assertEqual(
+            set(summary["rules"]),
+            {rule["id"] for _, rule in JSON_RULES},
+        )
+        self.assertEqual(summary["records"], 6)
+        self.assertIn("PRAGMATIC PLAY", summary["suppliers"])
+        self.assertEqual(
+            summary["pairs"],
+            [
+                {"supplier": "HACKSAW", "title": "Le Viking"},
+                {"supplier": "PRAGMATIC PLAY", "title": "Sweet Bonanza"},
+            ],
+        )
+        by_provider = {row["provider"]: row for row in result["findings"]}
+        self.assertEqual(by_provider["Evolution"]["state"], "supplier_label")
+        self.assertEqual(by_provider["AMATIC"]["state"], "supplier_label")
+        self.assertEqual(by_provider["Belatra"]["state"], "supplier_label")
+        self.assertEqual(by_provider["Pragmatic Play"]["state"], "catalogue_pair")
+        self.assertNotIn("PRIVATE", json.dumps(result))
+
     def test_repeat_asset(self):
         r = analyze(f'<script src="{OPT}"></script>', self.save([event(), event()]))
         self.assertEqual(len(r["findings"]), 1)

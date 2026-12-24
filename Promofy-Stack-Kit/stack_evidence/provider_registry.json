@@ -1,0 +1,3342 @@
+{
+  "schema": "provider_registry/1",
+  "providers": [
+    {
+      "id": "provider_3_oaks_gaming",
+      "name": "3 Oaks Gaming",
+      "aliases": [
+        "3 Oaks",
+        "3 Oaks Gaming",
+        "3Oaks Gaming",
+        "Sun of Egypt"
+      ],
+      "studio_aliases": [
+        "3 Oaks",
+        "3 Oaks Gaming",
+        "3Oaks Gaming"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_3_oaks_gaming",
+        "title_sun_of_egypt"
+      ],
+      "source_urls": [
+        "https://3oaks.com/game/sun_of_egypt"
+      ]
+    },
+    {
+      "id": "provider_amatic",
+      "name": "AMATIC",
+      "aliases": [
+        "AMATIC",
+        "Amatic Industries"
+      ],
+      "studio_aliases": [
+        "AMATIC",
+        "Amatic Industries"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_amatic"
+      ],
+      "source_urls": [
+        "https://www.amatic.com/"
+      ]
+    },
+    {
+      "id": "provider_asx_gateway",
+      "name": "ASX Gateway",
+      "aliases": [
+        "ASX Gateway"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "payment_ui"
+      ],
+      "rule_ids": [
+        "asx_payment_widget"
+      ],
+      "source_urls": [
+        "https://asxgw.com/"
+      ]
+    },
+    {
+      "id": "provider_algolia",
+      "name": "Algolia",
+      "aliases": [
+        "Algolia"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "search"
+      ],
+      "rule_ids": [
+        "algolia_search"
+      ],
+      "source_urls": [
+        "https://www.algolia.com/doc/"
+      ]
+    },
+    {
+      "id": "provider_altenar",
+      "name": "Altenar",
+      "aliases": [
+        "Altenar",
+        "Altenar Bet Mentor",
+        "Altenar Sportsbook"
+      ],
+      "studio_aliases": [
+        "Altenar",
+        "Altenar Bet Mentor",
+        "Altenar Sportsbook"
+      ],
+      "roles": [
+        "sports_widget",
+        "sportsbook",
+        "vendor_only"
+      ],
+      "rule_ids": [
+        "credit_altenar_sports_widget",
+        "credit_altenar_sportsbook",
+        "credit_altenar_vendor_only"
+      ],
+      "source_urls": [
+        "https://altenar.com/blog/altenar-moves-into-georgia-with-ambassadoribet/",
+        "https://altenar.com/blog/sportsbook-features-guide-bet-mentor/"
+      ]
+    },
+    {
+      "id": "provider_amazon_cloudfront",
+      "name": "Amazon CloudFront",
+      "aliases": [
+        "Amazon CloudFront"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "media_cdn"
+      ],
+      "rule_ids": [
+        "cloudfront_cdn"
+      ],
+      "source_urls": [
+        "https://aws.amazon.com/cloudfront/"
+      ]
+    },
+    {
+      "id": "provider_amazon_web_services",
+      "name": "Amazon Web Services",
+      "aliases": [
+        "Amazon Web Services"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "cloud_api"
+      ],
+      "rule_ids": [
+        "aws_api_gateway"
+      ],
+      "source_urls": [
+        "https://docs.aws.amazon.com/apigateway/"
+      ]
+    },
+    {
+      "id": "provider_amplitude",
+      "name": "Amplitude",
+      "aliases": [
+        "Amplitude"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "product_analytics"
+      ],
+      "rule_ids": [
+        "amplitude_hosts"
+      ],
+      "source_urls": [
+        "https://amplitude.com/docs/apis/analytics/http-v2"
+      ]
+    },
+    {
+      "id": "provider_amusnet",
+      "name": "Amusnet",
+      "aliases": [
+        "Amusnet",
+        "Amusnet Interactive",
+        "Shining Crown"
+      ],
+      "studio_aliases": [
+        "Amusnet",
+        "Amusnet Interactive"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "amusnet_jackpot_provider",
+        "studio_amusnet",
+        "title_shining_crown"
+      ],
+      "source_urls": [
+        "https://www.amusnet.com/",
+        "https://www.amusnet.com/games/online-casino/shining-crown"
+      ]
+    },
+    {
+      "id": "provider_aristocrat_interactive",
+      "name": "Aristocrat Interactive",
+      "aliases": [
+        "Aristocrat Interactive",
+        "Aristocrat Interactive PAM",
+        "Aristocrat Interactive Sportsbook",
+        "Aristocrat Interactive White Label",
+        "Aristocrat Interactive iGaming White Label"
+      ],
+      "studio_aliases": [
+        "Aristocrat Interactive PAM",
+        "Aristocrat Interactive Sportsbook",
+        "Aristocrat Interactive White Label",
+        "Aristocrat Interactive iGaming White Label"
+      ],
+      "roles": [
+        "pam",
+        "platform",
+        "sportsbook"
+      ],
+      "rule_ids": [
+        "credit_aristocrat_interactive_pam",
+        "credit_aristocrat_interactive_platform",
+        "credit_aristocrat_interactive_sportsbook"
+      ],
+      "source_urls": [
+        "https://aristocratinteractive.com/aristocrat-interactives-full-white-label-solution-powers-the-launch-of-two-new-directbe-brands/"
+      ]
+    },
+    {
+      "id": "provider_arrow_s_edge",
+      "name": "Arrow's Edge",
+      "aliases": [
+        "Arrow's Edge",
+        "Arrows Edge",
+        "Arrow’s Edge",
+        "Big Salmon Run"
+      ],
+      "studio_aliases": [
+        "Arrow's Edge",
+        "Arrows Edge",
+        "Arrow’s Edge"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_arrows_edge",
+        "title_big_salmon_run"
+      ],
+      "source_urls": [
+        "https://www.betus.com.pa/online-casino/"
+      ]
+    },
+    {
+      "id": "provider_betby",
+      "name": "BETBY",
+      "aliases": [
+        "BETBY",
+        "BETBY Sportsbook"
+      ],
+      "studio_aliases": [
+        "BETBY",
+        "BETBY Sportsbook"
+      ],
+      "roles": [
+        "sportsbook",
+        "vendor_only"
+      ],
+      "rule_ids": [
+        "betby_bt_renderer",
+        "credit_betby_sportsbook",
+        "credit_betby_vendor_only"
+      ],
+      "source_urls": [
+        "https://betby.com/",
+        "https://site.betby.com/blog/betby-accelerates-polish-expansion-with-major-lebull-partnership/"
+      ]
+    },
+    {
+      "id": "provider_bgaming",
+      "name": "BGaming",
+      "aliases": [
+        "B Gaming",
+        "BGaming",
+        "Burning Chilli X",
+        "Fruit Million"
+      ],
+      "studio_aliases": [
+        "B Gaming",
+        "BGaming"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "bgaming_lobby_media",
+        "studio_bgaming",
+        "title_burning_chilli_x",
+        "title_fruit_million"
+      ],
+      "source_urls": [
+        "https://b2b.bgaming.com/",
+        "https://bgaming.com/"
+      ]
+    },
+    {
+      "id": "provider_belatra",
+      "name": "Belatra",
+      "aliases": [
+        "Belatra",
+        "Belatra Games"
+      ],
+      "studio_aliases": [
+        "Belatra",
+        "Belatra Games"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_belatra"
+      ],
+      "source_urls": [
+        "https://belatragames.com/"
+      ]
+    },
+    {
+      "id": "provider_betconstruct",
+      "name": "BetConstruct",
+      "aliases": [
+        "BetChain Core",
+        "BetChain Core Swarm SDK",
+        "BetConstruct",
+        "BetConstruct Swarm SDK"
+      ],
+      "studio_aliases": [
+        "BetChain Core",
+        "BetChain Core Swarm SDK",
+        "BetConstruct",
+        "BetConstruct Swarm SDK"
+      ],
+      "roles": [
+        "platform",
+        "platform_sdk",
+        "sportsbook_ui"
+      ],
+      "rule_ids": [
+        "bc",
+        "credit_betconstruct_platform",
+        "credit_betconstruct_sportsbook_ui"
+      ],
+      "source_urls": [
+        "https://sdk.betconstruct.com/",
+        "https://sdk.betconstruct.com/swarm/getting-started/overview/"
+      ]
+    },
+    {
+      "id": "provider_betgames",
+      "name": "BetGames",
+      "aliases": [
+        "BetGames",
+        "BetGames TV",
+        "Wheel of Fortune"
+      ],
+      "studio_aliases": [
+        "BetGames",
+        "BetGames TV"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_betgames",
+        "title_wheel_of_fortune"
+      ],
+      "source_urls": [
+        "https://www.betgames.tv/game/wheel-of-fortune/"
+      ]
+    },
+    {
+      "id": "provider_betsfactory",
+      "name": "BetsFactory",
+      "aliases": [
+        "BetsFactory"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "betsfactory_widget"
+      ],
+      "source_urls": [
+        "https://www.betsfactory.net/"
+      ]
+    },
+    {
+      "id": "provider_betsoft",
+      "name": "Betsoft",
+      "aliases": [
+        "Betsoft",
+        "Betsoft Gaming"
+      ],
+      "studio_aliases": [
+        "Betsoft",
+        "Betsoft Gaming"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_betsoft"
+      ],
+      "source_urls": [
+        "https://betsoft.com/"
+      ],
+      "rule_codes": [
+        "BS"
+      ]
+    },
+    {
+      "id": "provider_bidswitch",
+      "name": "BidSwitch",
+      "aliases": [
+        "BidSwitch"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "advertising_network"
+      ],
+      "rule_ids": [
+        "bidswitch_sync"
+      ],
+      "source_urls": [
+        "https://www.bidswitch.com/"
+      ]
+    },
+    {
+      "id": "provider_bidr",
+      "name": "Bidr",
+      "aliases": [
+        "Bidr"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "conversion_tracking"
+      ],
+      "rule_ids": [
+        "bidr_conversion"
+      ],
+      "source_urls": [
+        "https://bidr.io/"
+      ]
+    },
+    {
+      "id": "provider_big_time_gaming",
+      "name": "Big Time Gaming",
+      "aliases": [
+        "Big Time Gaming"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "big_time_gaming_lobby_media"
+      ],
+      "source_urls": [
+        "https://bigtimegaming.com/"
+      ]
+    },
+    {
+      "id": "provider_bloomreach_engagement",
+      "name": "Bloomreach Engagement",
+      "aliases": [
+        "Bloomreach Engagement"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "web_tracking"
+      ],
+      "rule_ids": [
+        "bloom",
+        "bloom_old"
+      ],
+      "source_urls": [
+        "https://documentation.bloomreach.com/engagement/docs/javascript-sdk-integration"
+      ]
+    },
+    {
+      "id": "provider_blueprint_gaming",
+      "name": "Blueprint Gaming",
+      "aliases": [
+        "Blueprint Gaming"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "blueprint_gaming_lobby_media"
+      ],
+      "source_urls": [
+        "https://www.blueprintgaming.com/"
+      ]
+    },
+    {
+      "id": "provider_bootstrap",
+      "name": "Bootstrap",
+      "aliases": [
+        "Bootstrap"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "frontend_framework"
+      ],
+      "rule_ids": [
+        "bootstrap_framework"
+      ],
+      "source_urls": [
+        "https://getbootstrap.com/"
+      ]
+    },
+    {
+      "id": "provider_braze",
+      "name": "Braze",
+      "aliases": [
+        "Braze"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "engagement_sdk"
+      ],
+      "rule_ids": [
+        "braze",
+        "braze_init",
+        "braze_noamd",
+        "braze_pkg"
+      ],
+      "source_urls": [
+        "https://braze.com/docs/developer_guide/sdk_repository_guides/web"
+      ]
+    },
+    {
+      "id": "provider_captain_up",
+      "name": "Captain Up",
+      "aliases": [
+        "Captain Up"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "engagement_sdk",
+        "gamification"
+      ],
+      "rule_ids": [
+        "cap_sdk",
+        "cap_ui"
+      ],
+      "source_urls": [
+        "https://captainup.com/assets/widget/client-kit.html"
+      ]
+    },
+    {
+      "id": "provider_clevertap",
+      "name": "CleverTap",
+      "aliases": [
+        "CleverTap"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "engagement_sdk"
+      ],
+      "rule_ids": [
+        "clevertap"
+      ],
+      "source_urls": [
+        "https://www.fasttrack.ai/pt-br/blog/everymatrix-integrates-fast-track"
+      ]
+    },
+    {
+      "id": "provider_clickguard",
+      "name": "ClickGuard",
+      "aliases": [
+        "ClickGuard"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "click_fraud_protection"
+      ],
+      "rule_ids": [
+        "clickguard_pulse"
+      ],
+      "source_urls": [
+        "https://www.clickguard.com/"
+      ]
+    },
+    {
+      "id": "provider_cloudflare",
+      "name": "Cloudflare",
+      "aliases": [
+        "Cloudflare"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "bot_protection",
+        "edge_trace",
+        "web_analytics"
+      ],
+      "rule_ids": [
+        "cloudflare_insights_beacon",
+        "cloudflare_rum",
+        "cloudflare_trace",
+        "cloudflare_turnstile_api",
+        "cloudflare_turnstile_bundle"
+      ],
+      "source_urls": [
+        "https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/",
+        "https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/",
+        "https://developers.cloudflare.com/web-analytics/"
+      ]
+    },
+    {
+      "id": "provider_cloudinary",
+      "name": "Cloudinary",
+      "aliases": [
+        "Cloudinary"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "media_cdn"
+      ],
+      "rule_ids": [
+        "cloudinary_media"
+      ],
+      "source_urls": [
+        "https://cloudinary.com/documentation"
+      ]
+    },
+    {
+      "id": "provider_comm100",
+      "name": "Comm100",
+      "aliases": [
+        "Comm100"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "customer_support"
+      ],
+      "rule_ids": [
+        "comm100_first_party",
+        "comm100_hosts"
+      ],
+      "source_urls": [
+        "https://www.comm100.com/"
+      ]
+    },
+    {
+      "id": "provider_contentsquare",
+      "name": "Contentsquare",
+      "aliases": [
+        "Contentsquare"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "session_replay"
+      ],
+      "rule_ids": [
+        "contentsquare_script"
+      ],
+      "source_urls": [
+        "https://contentsquare.com/"
+      ]
+    },
+    {
+      "id": "provider_contentstack",
+      "name": "Contentstack",
+      "aliases": [
+        "Contentstack"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "headless_cms"
+      ],
+      "rule_ids": [
+        "contentstack_cdn"
+      ],
+      "source_urls": [
+        "https://www.contentstack.com/docs/"
+      ]
+    },
+    {
+      "id": "provider_crisp",
+      "name": "Crisp",
+      "aliases": [
+        "Crisp"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "customer_support"
+      ],
+      "rule_ids": [
+        "crisp"
+      ],
+      "source_urls": [
+        "https://docs.crisp.chat/guides/chatbox-sdks/web-sdk/language-customization/"
+      ]
+    },
+    {
+      "id": "provider_cura_ao_gaming_authority",
+      "name": "Curaçao Gaming Authority",
+      "aliases": [
+        "Curaçao Gaming Authority"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "licensing_authority"
+      ],
+      "rule_ids": [
+        "cga_license_seal"
+      ],
+      "source_urls": [
+        "https://cga.cw/"
+      ]
+    },
+    {
+      "id": "provider_customer_io",
+      "name": "Customer.io",
+      "aliases": [
+        "Customer.io"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "web_tracking"
+      ],
+      "rule_ids": [
+        "cio_cdp_snippet",
+        "cio_eu",
+        "cio_new",
+        "cio_old"
+      ],
+      "source_urls": [
+        "https://docs.customer.io/integrations/data-in/connections/javascript/js-source-proxy/",
+        "https://docs.customer.io/integrations/data-in/connections/javascript/legacy-js/getting-started/"
+      ]
+    },
+    {
+      "id": "provider_data_bet",
+      "name": "DATA.BET",
+      "aliases": [
+        "DATA.BET"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "sports_widget",
+        "sportsbook_ui"
+      ],
+      "rule_ids": [
+        "db_el",
+        "db_spa",
+        "dbw"
+      ],
+      "source_urls": [
+        "https://docs.data.bet/betting/spa-v2/integration/",
+        "https://docs.data.bet/widgets/integration/"
+      ]
+    },
+    {
+      "id": "provider_datadog",
+      "name": "Datadog",
+      "aliases": [
+        "Datadog"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "log_observability",
+        "rum_observability"
+      ],
+      "rule_ids": [
+        "datadog_browser_logs",
+        "datadog_browser_rum",
+        "datadog_rum"
+      ],
+      "source_urls": [
+        "https://docs.datadoghq.com/logs/log_collection/javascript/",
+        "https://docs.datadoghq.com/real_user_monitoring/",
+        "https://docs.datadoghq.com/real_user_monitoring/browser/"
+      ]
+    },
+    {
+      "id": "provider_delasport",
+      "name": "Delasport",
+      "aliases": [
+        "Delasport",
+        "Delasport PAM",
+        "Delasport Plug and Play Sportsbook",
+        "Delasport Sportsbook"
+      ],
+      "studio_aliases": [
+        "Delasport PAM",
+        "Delasport Plug and Play Sportsbook",
+        "Delasport Sportsbook"
+      ],
+      "roles": [
+        "pam",
+        "sportsbook"
+      ],
+      "rule_ids": [
+        "credit_delasport_pam",
+        "credit_delasport_sportsbook"
+      ],
+      "source_urls": [
+        "https://www.delasport.com/about-us/",
+        "https://www.delasport.com/delasport-signs-a-deal-for-3-eeg-brands/"
+      ]
+    },
+    {
+      "id": "provider_detectincognitojs",
+      "name": "DetectIncognitoJS",
+      "aliases": [
+        "DetectIncognitoJS"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "device_fingerprinting"
+      ],
+      "rule_ids": [
+        "detectincognito_bundle"
+      ],
+      "source_urls": [
+        "https://www.npmjs.com/package/detectincognitojs"
+      ]
+    },
+    {
+      "id": "provider_digitain",
+      "name": "Digitain",
+      "aliases": [
+        "Centrivo",
+        "Digitain",
+        "Digitain Centrivo",
+        "Digitain Sportsbook"
+      ],
+      "studio_aliases": [
+        "Centrivo",
+        "Digitain Centrivo",
+        "Digitain Sportsbook"
+      ],
+      "roles": [
+        "platform",
+        "sportsbook"
+      ],
+      "rule_ids": [
+        "credit_digitain_platform",
+        "credit_digitain_sportsbook"
+      ],
+      "source_urls": [
+        "https://www.digitain.com/products/igaming-platform-centrivo/",
+        "https://www.digitain.com/solutions/sportsbook-api/"
+      ]
+    },
+    {
+      "id": "provider_dragon_gaming",
+      "name": "Dragon Gaming",
+      "aliases": [
+        "Dragon",
+        "Dragon Gaming",
+        "Wilderness Wolves"
+      ],
+      "studio_aliases": [
+        "Dragon",
+        "Dragon Gaming"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_dragon_gaming",
+        "title_wilderness_wolves"
+      ],
+      "source_urls": [
+        "https://www.betus.com.pa/online-casino/"
+      ],
+      "rule_codes": [
+        "DRG"
+      ]
+    },
+    {
+      "id": "provider_egt_digital",
+      "name": "EGT Digital",
+      "aliases": [
+        "Black Clover Bell Link",
+        "EGT Digital",
+        "EGTDigital"
+      ],
+      "studio_aliases": [
+        "EGT Digital",
+        "EGTDigital"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "egt_digital_jackpot_provider",
+        "studio_egt_digital",
+        "title_black_clover_bell_link"
+      ],
+      "source_urls": [
+        "https://www.egt-digital.com/",
+        "https://www.egt-digital.com/game/black-clover-bell-link/"
+      ]
+    },
+    {
+      "id": "provider_endorphina",
+      "name": "Endorphina",
+      "aliases": [
+        "Endorphina",
+        "Lucky Streak 1"
+      ],
+      "studio_aliases": [
+        "Endorphina"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "endorphina_lobby_media",
+        "studio_endorphina",
+        "title_lucky_streak_1"
+      ],
+      "source_urls": [
+        "https://endorphina.com/",
+        "https://endorphina.com/games/lucky-streak-1"
+      ]
+    },
+    {
+      "id": "provider_everymatrix",
+      "name": "EveryMatrix",
+      "aliases": [
+        "CasinoEngine",
+        "EveryMatrix",
+        "EveryMatrix PAM",
+        "EveryMatrix Sportsbook",
+        "GamMatrix",
+        "OddsMatrix",
+        "OddsMatrix Sportsbook",
+        "SlotMatrix"
+      ],
+      "studio_aliases": [
+        "CasinoEngine",
+        "EveryMatrix",
+        "EveryMatrix PAM",
+        "EveryMatrix Sportsbook",
+        "GamMatrix",
+        "OddsMatrix",
+        "OddsMatrix Sportsbook",
+        "SlotMatrix"
+      ],
+      "roles": [
+        "aggregation",
+        "casino_platform",
+        "pam",
+        "platform",
+        "sportsbook"
+      ],
+      "rule_ids": [
+        "credit_everymatrix_aggregation",
+        "credit_everymatrix_casino_platform",
+        "credit_everymatrix_pam",
+        "credit_everymatrix_platform",
+        "credit_everymatrix_sportsbook"
+      ],
+      "source_urls": [
+        "https://everymatrix.com/branding-and-press-materials/",
+        "https://everymatrix.com/news/bet-at-home-germany-goes-live-with-everymatrix-platform/",
+        "https://everymatrix.com/news/everymatrix-agrees-multistate-content-aggregation-deal-with-betparx/",
+        "https://everymatrix.com/news/meet-us-at-bege-expo-2023/"
+      ]
+    },
+    {
+      "id": "provider_evolution",
+      "name": "Evolution",
+      "aliases": [
+        "Crazy Time",
+        "Evolution",
+        "Evolution Gaming",
+        "Lightning Roulette"
+      ],
+      "studio_aliases": [
+        "Evolution",
+        "Evolution Gaming"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "evolution_lobby_media",
+        "studio_evolution",
+        "title_crazy_time",
+        "title_lightning_roulette"
+      ],
+      "source_urls": [
+        "https://games.evolution.com/live-casino/game-shows/crazy-time/how-to-play/",
+        "https://games.evolution.com/live-casino/live-roulette/lightning-roulette/",
+        "https://www.evolution.com/"
+      ]
+    },
+    {
+      "id": "provider_evoplay",
+      "name": "Evoplay",
+      "aliases": [
+        "Evoplay",
+        "Evoplay Entertainment",
+        "Penalty Shoot-out Super Cup"
+      ],
+      "studio_aliases": [
+        "Evoplay",
+        "Evoplay Entertainment"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_evoplay",
+        "title_penalty_shoot_out_super_cup"
+      ],
+      "source_urls": [
+        "https://evoplay.games/media/news/first-time-entry-into-the-azerbaijani-market-via-az%C9%99rlotereya-ojsc/"
+      ]
+    },
+    {
+      "id": "provider_exoclick",
+      "name": "ExoClick",
+      "aliases": [
+        "ExoClick"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "advertising_network"
+      ],
+      "rule_ids": [
+        "exoclick_syndication",
+        "exoclick_tag"
+      ],
+      "source_urls": [
+        "https://www.exoclick.com/"
+      ]
+    },
+    {
+      "id": "provider_ezugi",
+      "name": "Ezugi",
+      "aliases": [
+        "Andar Bahar",
+        "Ezugi"
+      ],
+      "studio_aliases": [
+        "Ezugi"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_ezugi",
+        "title_andar_bahar"
+      ],
+      "source_urls": [
+        "https://games.evolution.com/live-casino/andar-bahar/"
+      ]
+    },
+    {
+      "id": "provider_fast_track",
+      "name": "Fast Track",
+      "aliases": [
+        "Fast Track"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "gamification",
+        "onsite_messaging"
+      ],
+      "rule_ids": [
+        "fast_track",
+        "fast_track_alt",
+        "fast_track_rewards",
+        "ft_load",
+        "ft_setup"
+      ],
+      "source_urls": [
+        "https://www.fasttrack.ai/en/resources/integration/channels/on-site-notifications-and-rich-inbox/front-end-implementation"
+      ]
+    },
+    {
+      "id": "provider_fingerprint",
+      "name": "Fingerprint",
+      "aliases": [
+        "Fingerprint"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "device_fingerprinting"
+      ],
+      "rule_ids": [
+        "fingerprint_hosts"
+      ],
+      "source_urls": [
+        "https://fingerprint.com/"
+      ]
+    },
+    {
+      "id": "provider_firebase",
+      "name": "Firebase",
+      "aliases": [
+        "Firebase"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "realtime_database"
+      ],
+      "rule_ids": [
+        "firebase_firestore"
+      ],
+      "source_urls": [
+        "https://firebase.google.com/docs/firestore"
+      ]
+    },
+    {
+      "id": "provider_flagsmith",
+      "name": "Flagsmith",
+      "aliases": [
+        "Flagsmith"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "feature_flags"
+      ],
+      "rule_ids": [
+        "flagsmith_api"
+      ],
+      "source_urls": [
+        "https://docs.flagsmith.com/"
+      ]
+    },
+    {
+      "id": "provider_font_awesome",
+      "name": "Font Awesome",
+      "aliases": [
+        "Font Awesome"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "frontend_assets"
+      ],
+      "rule_ids": [
+        "font_awesome_assets"
+      ],
+      "source_urls": [
+        "https://fontawesome.com/"
+      ]
+    },
+    {
+      "id": "provider_frosmo",
+      "name": "Frosmo",
+      "aliases": [
+        "Frosmo"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "personalization"
+      ],
+      "rule_ids": [
+        "frosmo_site"
+      ],
+      "source_urls": [
+        "https://www.frosmo.com/"
+      ]
+    },
+    {
+      "id": "provider_fullstory",
+      "name": "FullStory",
+      "aliases": [
+        "FullStory"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "session_replay"
+      ],
+      "rule_ids": [
+        "fullstory_first_party_proxy",
+        "fullstory_sdk"
+      ],
+      "source_urls": [
+        "https://help.fullstory.com/hc/en-us/articles/360020623194-Install-FullStory-for-web"
+      ]
+    },
+    {
+      "id": "provider_gamomat",
+      "name": "GAMOMAT",
+      "aliases": [
+        "Football Super Spins",
+        "GAMOMAT"
+      ],
+      "studio_aliases": [
+        "GAMOMAT"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_gamomat",
+        "title_football_super_spins"
+      ],
+      "source_urls": [
+        "https://gamomat.com/games/football-super-spins/"
+      ]
+    },
+    {
+      "id": "provider_gr8_tech",
+      "name": "GR8 Tech",
+      "aliases": [
+        "GR8 Sportsbook",
+        "GR8 Tech",
+        "GR8 Tech PAM",
+        "GR8 Tech Sportsbook"
+      ],
+      "studio_aliases": [
+        "GR8 Sportsbook",
+        "GR8 Tech PAM",
+        "GR8 Tech Sportsbook"
+      ],
+      "roles": [
+        "pam",
+        "sportsbook"
+      ],
+      "rule_ids": [
+        "credit_gr8_tech_pam",
+        "credit_gr8_tech_sportsbook"
+      ],
+      "source_urls": [
+        "https://gr8.tech/pam/",
+        "https://gr8.tech/sportsbook/"
+      ]
+    },
+    {
+      "id": "provider_galaxsys",
+      "name": "Galaxsys",
+      "aliases": [
+        "Cash Show",
+        "Galaxsys"
+      ],
+      "studio_aliases": [
+        "Galaxsys"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_galaxsys",
+        "title_cash_show"
+      ],
+      "source_urls": [
+        "https://galaxsys.co/games/cash-show/"
+      ]
+    },
+    {
+      "id": "provider_gameball",
+      "name": "Gameball",
+      "aliases": [
+        "Gameball"
+      ],
+      "studio_aliases": [
+        "Gameball"
+      ],
+      "roles": [
+        "loyalty"
+      ],
+      "rule_ids": [
+        "credit_gameball_loyalty"
+      ],
+      "source_urls": [
+        "https://docs.gameball.co/tutorials/experiences/more/widget-deep-links"
+      ]
+    },
+    {
+      "id": "provider_games_global",
+      "name": "Games Global",
+      "aliases": [
+        "Games Global"
+      ],
+      "studio_aliases": [
+        "Games Global"
+      ],
+      "roles": [
+        "game_distribution"
+      ],
+      "rule_ids": [
+        "credit_games_global_game_distribution"
+      ],
+      "source_urls": [
+        "https://gamesglobal.com/Studios"
+      ]
+    },
+    {
+      "id": "provider_gamingtec",
+      "name": "Gamingtec",
+      "aliases": [
+        "GT Sportsbook",
+        "Gamingtec",
+        "Gamingtec GT Sportsbook"
+      ],
+      "studio_aliases": [
+        "GT Sportsbook",
+        "Gamingtec GT Sportsbook"
+      ],
+      "roles": [
+        "sportsbook"
+      ],
+      "rule_ids": [
+        "credit_gamingtec_sportsbook"
+      ],
+      "source_urls": [
+        "https://gamingtec.com/news/igb-live-london-2025"
+      ]
+    },
+    {
+      "id": "provider_gig",
+      "name": "GiG",
+      "aliases": [
+        "Gaming Innovation Group CoreX",
+        "Gaming Innovation Group SportX",
+        "GiG",
+        "GiG CoreX",
+        "GiG SportX"
+      ],
+      "studio_aliases": [
+        "Gaming Innovation Group CoreX",
+        "Gaming Innovation Group SportX",
+        "GiG CoreX",
+        "GiG SportX"
+      ],
+      "roles": [
+        "pam",
+        "sportsbook"
+      ],
+      "rule_ids": [
+        "credit_gig_pam",
+        "credit_gig_sportsbook"
+      ],
+      "source_urls": [
+        "https://www.gig.com/news/gig-expands-partnership-with-jupiter-via-migration-of-7th-brand-onto-full-stack-technology-suite/"
+      ]
+    },
+    {
+      "id": "provider_gist",
+      "name": "Gist",
+      "aliases": [
+        "Gist"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "onsite_messaging"
+      ],
+      "rule_ids": [
+        "gist_web_loader",
+        "gist_web_sdk"
+      ],
+      "source_urls": [
+        "https://docs.getgist.com/"
+      ]
+    },
+    {
+      "id": "provider_google",
+      "name": "Google",
+      "aliases": [
+        "Google"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "advertising_analytics",
+        "google_tag",
+        "tag_container"
+      ],
+      "rule_ids": [
+        "doubleclick_ad_collect",
+        "doubleclick_collect",
+        "google_ads_pagead",
+        "google_sgtm_first_party",
+        "gtag",
+        "gtm"
+      ],
+      "source_urls": [
+        "https://developers.google.com/tag-platform/devguides/cross-domain",
+        "https://developers.google.com/tag-platform/gtagjs?hl=en",
+        "https://developers.google.com/tag-platform/tag-manager/server-side/intro",
+        "https://support.google.com/analytics/answer/10759514",
+        "https://support.google.com/google-ads/answer/6095821"
+      ]
+    },
+    {
+      "id": "provider_hacksaw_gaming",
+      "name": "Hacksaw Gaming",
+      "aliases": [
+        "Hacksaw",
+        "Hacksaw Gaming",
+        "Hand of Anubis",
+        "Wanted Dead or a Wild"
+      ],
+      "studio_aliases": [
+        "Hacksaw",
+        "Hacksaw Gaming"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "hacksaw_gaming_lobby_media",
+        "hacksaw_gaming_lobby_media_primebet",
+        "studio_hacksaw_gaming",
+        "title_hand_of_anubis",
+        "title_wanted_dead_or_a_wild"
+      ],
+      "source_urls": [
+        "https://hacksawgaming.com/",
+        "https://www.hacksawgaming.com/games/wanted-dead-or-a-wild",
+        "https://www.hacksawgaming.com/news/hacksaw-gaming-makes-landmark-us-market-entry-in-west-virginia-via-rush-street-interactive-collaboration"
+      ]
+    },
+    {
+      "id": "provider_hotjar",
+      "name": "Hotjar",
+      "aliases": [
+        "Hotjar"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "session_replay"
+      ],
+      "rule_ids": [
+        "hotjar_loader"
+      ],
+      "source_urls": [
+        "https://help.hotjar.com/hc/en-us/articles/115009335788-How-to-Install-the-Hotjar-Tracking-Code"
+      ]
+    },
+    {
+      "id": "provider_hub88",
+      "name": "Hub88",
+      "aliases": [
+        "Hub88",
+        "Hub88 Game Aggregator"
+      ],
+      "studio_aliases": [
+        "Hub88",
+        "Hub88 Game Aggregator"
+      ],
+      "roles": [
+        "aggregation"
+      ],
+      "rule_ids": [
+        "credit_hub88_aggregation"
+      ],
+      "source_urls": [
+        "https://docs.hub88.io/developer-docs/supplier-api-reference/games-api"
+      ]
+    },
+    {
+      "id": "provider_iconic21",
+      "name": "Iconic21",
+      "aliases": [
+        "Iconic21"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "iconic21_lobby_media"
+      ],
+      "source_urls": [
+        "https://www.iconic21.com/"
+      ]
+    },
+    {
+      "id": "provider_iconvert",
+      "name": "Iconvert",
+      "aliases": [
+        "Iconvert"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "conversion_tracking"
+      ],
+      "rule_ids": [
+        "iconvert_tag"
+      ],
+      "source_urls": [
+        "https://iconvert.network/"
+      ]
+    },
+    {
+      "id": "provider_incode",
+      "name": "Incode",
+      "aliases": [
+        "Incode"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "identity_kyc"
+      ],
+      "rule_ids": [
+        "incode_onboarding"
+      ],
+      "source_urls": [
+        "https://developer.incode.com/"
+      ]
+    },
+    {
+      "id": "provider_inpref",
+      "name": "Inpref",
+      "aliases": [
+        "Inpref"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "personalization"
+      ],
+      "rule_ids": [
+        "inpref_personalization"
+      ],
+      "source_urls": [
+        "https://inpref.com/"
+      ]
+    },
+    {
+      "id": "provider_intercom",
+      "name": "Intercom",
+      "aliases": [
+        "Intercom"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "customer_support"
+      ],
+      "rule_ids": [
+        "intercom"
+      ],
+      "source_urls": [
+        "https://developers.intercom.com/installing-intercom/web/installation"
+      ]
+    },
+    {
+      "id": "provider_iterable",
+      "name": "Iterable",
+      "aliases": [
+        "Iterable"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "engagement_sdk"
+      ],
+      "rule_ids": [
+        "iter"
+      ],
+      "source_urls": [
+        "https://github.com/Iterable/iterable-web-sdk"
+      ]
+    },
+    {
+      "id": "provider_joystick",
+      "name": "Joystick",
+      "aliases": [
+        "Joystick"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "remote_config"
+      ],
+      "rule_ids": [
+        "joystick_combine"
+      ],
+      "source_urls": [
+        "https://docs.getjoystick.com/"
+      ]
+    },
+    {
+      "id": "provider_kambi",
+      "name": "Kambi",
+      "aliases": [
+        "Kambi",
+        "Kambi Odds Feed",
+        "Kambi Odds Feed+",
+        "Kambi Sportsbook",
+        "Kambi Turnkey Sportsbook"
+      ],
+      "studio_aliases": [
+        "Kambi",
+        "Kambi Odds Feed",
+        "Kambi Odds Feed+",
+        "Kambi Sportsbook",
+        "Kambi Turnkey Sportsbook"
+      ],
+      "roles": [
+        "odds_feed",
+        "sportsbook",
+        "vendor_only"
+      ],
+      "rule_ids": [
+        "credit_kambi_odds_feed",
+        "credit_kambi_sportsbook",
+        "credit_kambi_vendor_only"
+      ],
+      "source_urls": [
+        "https://www.kambi.com/news-insights/resources/news/kambi-goes-live-stanleybet-romania-and-sun-international/",
+        "https://www.kambi.com/news-insights/resources/news/kambi-reveals-expanded-product-suite-becoming-the-home-of-premium-sports-betting-solutions-kambi/"
+      ]
+    },
+    {
+      "id": "provider_liftdsp",
+      "name": "LiftDSP",
+      "aliases": [
+        "LiftDSP"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "advertising_analytics"
+      ],
+      "rule_ids": [
+        "liftdsp_pixel"
+      ],
+      "source_urls": [
+        "https://liftdsp.com/"
+      ]
+    },
+    {
+      "id": "provider_livechat",
+      "name": "LiveChat",
+      "aliases": [
+        "LiveChat"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "customer_support"
+      ],
+      "rule_ids": [
+        "livechat"
+      ],
+      "source_urls": [
+        "https://www.livechat.com/help/livechat-for-multiple-websites/"
+      ]
+    },
+    {
+      "id": "provider_livespins",
+      "name": "LiveSpins",
+      "aliases": [
+        "LiveSpins"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "live_casino"
+      ],
+      "rule_ids": [
+        "livespins_sdk"
+      ],
+      "source_urls": [
+        "https://www.livespins.com/"
+      ]
+    },
+    {
+      "id": "provider_lottielab",
+      "name": "LottieLab",
+      "aliases": [
+        "LottieLab"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "animation"
+      ],
+      "rule_ids": [
+        "lottielab_animation"
+      ],
+      "source_urls": [
+        "https://www.lottielab.com/"
+      ]
+    },
+    {
+      "id": "provider_mascot_gaming",
+      "name": "Mascot Gaming",
+      "aliases": [
+        "Mascot",
+        "Mascot Gaming"
+      ],
+      "studio_aliases": [
+        "Mascot",
+        "Mascot Gaming"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_mascot_gaming"
+      ],
+      "source_urls": [
+        "https://www.betus.com.pa/online-casino/"
+      ]
+    },
+    {
+      "id": "provider_match2one",
+      "name": "Match2One",
+      "aliases": [
+        "Match2One"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "advertising_analytics"
+      ],
+      "rule_ids": [
+        "match2one_tracking"
+      ],
+      "source_urls": [
+        "https://www.match2one.com/"
+      ]
+    },
+    {
+      "id": "provider_maxbet",
+      "name": "Maxbet",
+      "aliases": [
+        "Maxbet"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "platform"
+      ],
+      "rule_ids": [
+        "maxbet_betpanda_template",
+        "maxbet_platform_data"
+      ],
+      "source_urls": [
+        "https://maxbet.io/"
+      ]
+    },
+    {
+      "id": "provider_maze",
+      "name": "Maze",
+      "aliases": [
+        "Maze"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "user_research"
+      ],
+      "rule_ids": [
+        "maze_hosts",
+        "maze_loader"
+      ],
+      "source_urls": [
+        "https://maze.co/"
+      ]
+    },
+    {
+      "id": "provider_meta",
+      "name": "Meta",
+      "aliases": [
+        "Meta"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "advertising_pixel"
+      ],
+      "rule_ids": [
+        "meta_capi_param_builder",
+        "meta_pixel",
+        "meta_pixel_config"
+      ],
+      "source_urls": [
+        "https://developers.facebook.com/docs/marketing-api/conversions-api/parameters",
+        "https://developers.facebook.com/docs/meta-pixel/get-started"
+      ]
+    },
+    {
+      "id": "provider_microsoft_advertising",
+      "name": "Microsoft Advertising",
+      "aliases": [
+        "Microsoft Advertising"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "advertising_analytics"
+      ],
+      "rule_ids": [
+        "microsoft_ads_bing"
+      ],
+      "source_urls": [
+        "https://help.ads.microsoft.com/"
+      ]
+    },
+    {
+      "id": "provider_microsoft_clarity",
+      "name": "Microsoft Clarity",
+      "aliases": [
+        "Microsoft Clarity"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "session_replay"
+      ],
+      "rule_ids": [
+        "clarity_collect",
+        "clarity_script"
+      ],
+      "source_urls": [
+        "https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-setup"
+      ]
+    },
+    {
+      "id": "provider_mixpanel",
+      "name": "Mixpanel",
+      "aliases": [
+        "Mixpanel"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "product_analytics"
+      ],
+      "rule_ids": [
+        "mixpanel"
+      ],
+      "source_urls": [
+        "https://docs.mixpanel.com/docs/tracking-methods/sdks/javascript"
+      ]
+    },
+    {
+      "id": "provider_neogames",
+      "name": "NeoGames",
+      "aliases": [
+        "NeoGames",
+        "NeoGames NeoSphere",
+        "NeoSphere"
+      ],
+      "studio_aliases": [
+        "NeoGames NeoSphere",
+        "NeoSphere"
+      ],
+      "roles": [
+        "pam"
+      ],
+      "rule_ids": [
+        "credit_neogames_pam"
+      ],
+      "source_urls": [
+        "https://neogames.com/wp-content/uploads/2024/06/neogames-now-part-of-aristocrat-interactive-to-provide-complete-ilottery-solutions-to-the-new-hampshire-lottery-in-multi-year-turnkey-deal.pdf#page=1"
+      ]
+    },
+    {
+      "id": "provider_netent",
+      "name": "NetEnt",
+      "aliases": [
+        "Gonzo's Quest",
+        "Net Ent",
+        "NetEnt",
+        "Starburst"
+      ],
+      "studio_aliases": [
+        "Net Ent",
+        "NetEnt"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "netent_lobby_media",
+        "studio_netent",
+        "title_gonzo_s_quest",
+        "title_starburst"
+      ],
+      "source_urls": [
+        "https://games.evolution.com/netent-slots/",
+        "https://games.evolution.com/slots/gonzos-quest/"
+      ]
+    },
+    {
+      "id": "provider_nolimit_city",
+      "name": "Nolimit City",
+      "aliases": [
+        "Nolimit City",
+        "NolimitCity",
+        "San Quentin xWays"
+      ],
+      "studio_aliases": [
+        "Nolimit City",
+        "NolimitCity"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "nolimit_city_lobby_media",
+        "studio_nolimit_city",
+        "title_san_quentin_xways"
+      ],
+      "source_urls": [
+        "https://nolimitcity.com/games/san-quentin",
+        "https://www.nolimitcity.com/"
+      ]
+    },
+    {
+      "id": "provider_novomatic",
+      "name": "Novomatic",
+      "aliases": [
+        "Novomatic"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "novomatic_lobby_media"
+      ],
+      "source_urls": [
+        "https://www.novomatic.com/"
+      ]
+    },
+    {
+      "id": "provider_nucleus",
+      "name": "Nucleus",
+      "aliases": [
+        "Nucleus",
+        "Nucleus Gaming"
+      ],
+      "studio_aliases": [
+        "Nucleus",
+        "Nucleus Gaming"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_nucleus"
+      ],
+      "source_urls": [
+        "https://www.betus.com.pa/online-casino/"
+      ]
+    },
+    {
+      "id": "provider_oddin_gg",
+      "name": "Oddin.gg",
+      "aliases": [
+        "Oddin.gg"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "odds_feed"
+      ],
+      "rule_ids": [
+        "oddin_esports_script"
+      ],
+      "source_urls": [
+        "https://oddin.gg/"
+      ]
+    },
+    {
+      "id": "provider_onesignal",
+      "name": "OneSignal",
+      "aliases": [
+        "OneSignal"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "web_push"
+      ],
+      "rule_ids": [
+        "onesignal"
+      ],
+      "source_urls": [
+        "https://documentation.onesignal.com/docs/en/web-sdk-setup"
+      ]
+    },
+    {
+      "id": "provider_onlyplay",
+      "name": "Onlyplay",
+      "aliases": [
+        "Only Play",
+        "Onlyplay",
+        "Zombolics"
+      ],
+      "studio_aliases": [
+        "Only Play",
+        "Onlyplay"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_onlyplay",
+        "title_zombolics"
+      ],
+      "source_urls": [
+        "https://onlyplay.net/",
+        "https://www.betus.com.pa/online-casino/"
+      ]
+    },
+    {
+      "id": "provider_openbet",
+      "name": "OpenBet",
+      "aliases": [
+        "OpenBet",
+        "OpenBet Betting Engine",
+        "OpenBet PAM",
+        "OpenBet Player Account",
+        "OpenBet Sportsbook"
+      ],
+      "studio_aliases": [
+        "OpenBet Betting Engine",
+        "OpenBet PAM",
+        "OpenBet Player Account",
+        "OpenBet Sportsbook"
+      ],
+      "roles": [
+        "pam",
+        "sportsbook"
+      ],
+      "rule_ids": [
+        "credit_openbet_pam",
+        "credit_openbet_sportsbook"
+      ],
+      "source_urls": [
+        "https://marketing.openbet.com/hubfs/OB-Sales-Brochure-V3.pdf#page=4"
+      ]
+    },
+    {
+      "id": "provider_optimove",
+      "name": "Optimove",
+      "aliases": [
+        "Optimove",
+        "Optimove Gamification"
+      ],
+      "studio_aliases": [
+        "Optimove Gamification"
+      ],
+      "roles": [
+        "engagement_sdk",
+        "gamification"
+      ],
+      "rule_ids": [
+        "credit_optimove_gamification",
+        "opti"
+      ],
+      "source_urls": [
+        "https://developer.optimove.com/docs/initializing-the-sdk",
+        "https://www.optimove.com/solutions/igaming/gamification"
+      ]
+    },
+    {
+      "id": "provider_pg_soft",
+      "name": "PG Soft",
+      "aliases": [
+        "Fortune Tiger",
+        "Mahjong Ways",
+        "PG Soft",
+        "PGSoft",
+        "Pocket Games Soft"
+      ],
+      "studio_aliases": [
+        "PG Soft",
+        "PGSoft",
+        "Pocket Games Soft"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_pg_soft",
+        "title_fortune_tiger",
+        "title_mahjong_ways"
+      ],
+      "source_urls": [
+        "https://www.pgsoft.com/uploads/Games/Pdf/Fortune_Tiger_Gameinformation_EN.pdf#page=2",
+        "https://www.pgsoft.com/uploads/Games/Pdf/MahjongWays_Gameinformation_EN.pdf#page=4"
+      ]
+    },
+    {
+      "id": "provider_pateplay",
+      "name": "Pateplay",
+      "aliases": [
+        "Pateplay"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "pateplay_jackpot_provider"
+      ],
+      "source_urls": [
+        "https://pateplay.com/"
+      ]
+    },
+    {
+      "id": "provider_paypal",
+      "name": "PayPal",
+      "aliases": [
+        "PayPal"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "payment_ui"
+      ],
+      "rule_ids": [
+        "paypal"
+      ],
+      "source_urls": [
+        "https://developer.paypal.com/sdk/js/v5/configuration?mark=query"
+      ]
+    },
+    {
+      "id": "provider_piwik_pro",
+      "name": "Piwik PRO",
+      "aliases": [
+        "Piwik PRO"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "product_analytics",
+        "tag_container"
+      ],
+      "rule_ids": [
+        "piwik_pro_container",
+        "piwik_pro_hosts"
+      ],
+      "source_urls": [
+        "https://help.piwik.pro/",
+        "https://piwik.pro/"
+      ]
+    },
+    {
+      "id": "provider_play_n_go",
+      "name": "Play'n GO",
+      "aliases": [
+        "Book of Dead",
+        "Play n Go",
+        "Play'n GO",
+        "Playngo",
+        "Reactoonz",
+        "Rich Wilde and the Book of Dead"
+      ],
+      "studio_aliases": [
+        "Play n Go",
+        "Play'n GO",
+        "Playngo"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "play_n_go_lobby_media",
+        "studio_play_n_go",
+        "title_book_of_dead",
+        "title_reactoonz",
+        "title_rich_wilde_and_the_book_of_dead"
+      ],
+      "source_urls": [
+        "https://www.playngo.com/",
+        "https://www.playngo.com/games/reactoonz",
+        "https://www.playngo.com/games/rich-wilde-and-the-book-of-dead",
+        "https://www.playngo.com/posts/play-n-go-games-go-live-in-the-netherlands-with-starcasino-nl"
+      ]
+    },
+    {
+      "id": "provider_playson",
+      "name": "Playson",
+      "aliases": [
+        "Buffalo Power 2 Hold and Win",
+        "Coin Strike Hold and Win",
+        "Playson"
+      ],
+      "studio_aliases": [
+        "Playson"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_playson",
+        "title_buffalo_power_2_hold_and_win",
+        "title_coin_strike_hold_and_win"
+      ],
+      "source_urls": [
+        "https://playson.com/en/games?order=asc&sort=name",
+        "https://www.playson.com/en/game/coin-strike-hold-and-win"
+      ]
+    },
+    {
+      "id": "provider_playtech",
+      "name": "Playtech",
+      "aliases": [
+        "Adventures Beyond Wonderland",
+        "Playtech",
+        "Playtech IMS",
+        "Playtech Live",
+        "Playtech PAM",
+        "Playtech Player Account Management",
+        "Playtech Sports"
+      ],
+      "studio_aliases": [
+        "Playtech",
+        "Playtech IMS",
+        "Playtech Live",
+        "Playtech PAM",
+        "Playtech Player Account Management",
+        "Playtech Sports"
+      ],
+      "roles": [
+        "game_content",
+        "pam",
+        "platform",
+        "sportsbook"
+      ],
+      "rule_ids": [
+        "credit_playtech_pam",
+        "credit_playtech_platform",
+        "credit_playtech_sportsbook",
+        "studio_playtech",
+        "title_adventures_beyond_wonderland"
+      ],
+      "source_urls": [
+        "https://www.playtech.com/es/playtech-partners-with-betparx-to-relaunch-its-igaming-and-sports-betting-app-in-new-jersey-and-pennsylvania/",
+        "https://www.playtech.com/playtech-launches-adventures-beyond-wonderland-live-casino-headline-game-show/",
+        "https://www.playtech.com/products/sports/"
+      ]
+    },
+    {
+      "id": "provider_postaffiliatepro",
+      "name": "PostAffiliatePro",
+      "aliases": [
+        "PostAffiliatePro"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "affiliate_tracking"
+      ],
+      "rule_ids": [
+        "postaffiliatepro_script"
+      ],
+      "source_urls": [
+        "https://support.postaffiliatepro.com/"
+      ]
+    },
+    {
+      "id": "provider_posthog",
+      "name": "PostHog",
+      "aliases": [
+        "PostHog"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "feature_flags",
+        "product_analytics"
+      ],
+      "rule_ids": [
+        "posthog",
+        "posthog_proxy",
+        "posthog_proxy_assets",
+        "posthog_proxy_config",
+        "posthog_proxy_flags"
+      ],
+      "source_urls": [
+        "https://posthog.com/docs/advanced/proxy/nextjs",
+        "https://posthog.com/docs/experiments/installation/web"
+      ]
+    },
+    {
+      "id": "provider_pragmatic_play",
+      "name": "Pragmatic Play",
+      "aliases": [
+        "Gates of Olympus",
+        "Pragmatic Play",
+        "PragmaticPlay",
+        "Sweet Bonanza",
+        "Sweet Bonanza CandyLand"
+      ],
+      "studio_aliases": [
+        "Pragmatic Play",
+        "PragmaticPlay"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "pragmatic_play_jackpot_provider",
+        "pragmatic_play_lobby_media",
+        "pragmatic_play_lobby_media_primebet",
+        "studio_pragmatic_play",
+        "title_gates_of_olympus",
+        "title_sweet_bonanza",
+        "title_sweet_bonanza_candyland"
+      ],
+      "source_urls": [
+        "https://www.pragmaticplay.com/",
+        "https://www.pragmaticplay.com/en/games/gates-of-olympus/",
+        "https://www.pragmaticplay.com/en/games/sweet-bonanza-slot/",
+        "https://www.pragmaticplay.com/en/live-casino/sweet-bonanza-candyland/"
+      ]
+    },
+    {
+      "id": "provider_pragmatic_solutions",
+      "name": "Pragmatic Solutions",
+      "aliases": [
+        "Pragmatic Solutions",
+        "Pragmatic Solutions PAM",
+        "Pragmatic Solutions iGaming Platform"
+      ],
+      "studio_aliases": [
+        "Pragmatic Solutions",
+        "Pragmatic Solutions PAM",
+        "Pragmatic Solutions iGaming Platform"
+      ],
+      "roles": [
+        "pam",
+        "platform"
+      ],
+      "rule_ids": [
+        "credit_pragmatic_solutions_pam",
+        "credit_pragmatic_solutions_platform"
+      ],
+      "source_urls": [
+        "https://pragmatic.solutions/news/jokerstar-casino-www-jokerstar-de-operated-by-kling-automaten-gmb-h-goes-live-in-germany",
+        "https://pragmatic.solutions/news/pragmatic-solutions-i-gaming-platform-and-altenar-secure-major-collaboration"
+      ]
+    },
+    {
+      "id": "provider_promofy",
+      "name": "Promofy",
+      "aliases": [
+        "Promofy",
+        "Promofy Gamification Suite"
+      ],
+      "studio_aliases": [
+        "Promofy",
+        "Promofy Gamification Suite"
+      ],
+      "roles": [
+        "gamification"
+      ],
+      "rule_ids": [
+        "credit_promofy_gamification"
+      ],
+      "source_urls": [
+        "https://promofy.ai/gamification-suite/"
+      ]
+    },
+    {
+      "id": "provider_push_gaming",
+      "name": "Push Gaming",
+      "aliases": [
+        "Jammin' Jars",
+        "Push Gaming",
+        "PushGaming",
+        "Razor Shark"
+      ],
+      "studio_aliases": [
+        "Push Gaming",
+        "PushGaming"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_push_gaming",
+        "title_jammin_jars",
+        "title_razor_shark"
+      ],
+      "source_urls": [
+        "https://www.pushgaming.com/blog/push-gaming-release-deep-sea-themed-slot-razor-shark.html"
+      ]
+    },
+    {
+      "id": "provider_pusher",
+      "name": "Pusher",
+      "aliases": [
+        "Pusher"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "realtime_messaging"
+      ],
+      "rule_ids": [
+        "pusher_realtime"
+      ],
+      "source_urls": [
+        "https://pusher.com/docs/channels/using_channels/connection/"
+      ]
+    },
+    {
+      "id": "provider_qtech_games",
+      "name": "QTech Games",
+      "aliases": [
+        "QTech Games"
+      ],
+      "studio_aliases": [
+        "QTech Games"
+      ],
+      "roles": [
+        "aggregation"
+      ],
+      "rule_ids": [
+        "credit_qtech_games_aggregation"
+      ],
+      "source_urls": [
+        "https://qtechgames.com/faq/"
+      ]
+    },
+    {
+      "id": "provider_qora",
+      "name": "Qora",
+      "aliases": [
+        "Qora",
+        "Qora Gaming"
+      ],
+      "studio_aliases": [
+        "Qora",
+        "Qora Gaming"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_qora"
+      ],
+      "source_urls": [
+        "https://www.betus.com.pa/online-casino/"
+      ]
+    },
+    {
+      "id": "provider_quickspin",
+      "name": "Quickspin",
+      "aliases": [
+        "Big Bad Wolf",
+        "Quick Spin",
+        "Quickspin"
+      ],
+      "studio_aliases": [
+        "Quick Spin",
+        "Quickspin"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_quickspin",
+        "title_big_bad_wolf"
+      ],
+      "source_urls": [
+        "https://quickspin.com/slots/big-bad-wolf/"
+      ]
+    },
+    {
+      "id": "provider_red_tiger",
+      "name": "Red Tiger",
+      "aliases": [
+        "Dragon's Luck",
+        "Gonzo's Quest Megaways",
+        "Red Tiger",
+        "Red Tiger Gaming"
+      ],
+      "studio_aliases": [
+        "Red Tiger",
+        "Red Tiger Gaming"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_red_tiger",
+        "title_dragon_s_luck",
+        "title_gonzo_s_quest_megaways"
+      ],
+      "source_urls": [
+        "https://games.evolution.com/slots/dragons-luck/",
+        "https://redtiger.com/games/gonzos-quest-megaways"
+      ]
+    },
+    {
+      "id": "provider_relax_gaming",
+      "name": "Relax Gaming",
+      "aliases": [
+        "Money Train 2",
+        "Money Train 3",
+        "Relax Gaming",
+        "RelaxGaming"
+      ],
+      "studio_aliases": [
+        "Relax Gaming",
+        "RelaxGaming"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_relax_gaming",
+        "title_money_train_2",
+        "title_money_train_3"
+      ],
+      "source_urls": [
+        "https://www.relax-gaming.com/news/2020/08/relax-gaming-to-roll-out-biggest-release-of-the-year-with-money-train-2",
+        "https://www.relax-gaming.com/news/2022/09/relax-gamings-biggest-slot-release-of-the-year-money-train-3-arrives-at-the-station"
+      ]
+    },
+    {
+      "id": "provider_sap_emarsys",
+      "name": "SAP Emarsys",
+      "aliases": [
+        "SAP Emarsys"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "web_tracking"
+      ],
+      "rule_ids": [
+        "emarsys"
+      ],
+      "source_urls": [
+        "https://help.sap.com/docs/SAP_ENGAGEMENT_CLOUD/c68c0f660ecd456195d98c00a678e04e/b079af753d2943958216f796656a22af.html?locale=en-US"
+      ]
+    },
+    {
+      "id": "provider_seon",
+      "name": "SEON",
+      "aliases": [
+        "SEON"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "device_fingerprinting"
+      ],
+      "rule_ids": [
+        "seon_resolver"
+      ],
+      "source_urls": [
+        "https://seon.io/"
+      ]
+    },
+    {
+      "id": "provider_softswiss",
+      "name": "SOFTSWISS",
+      "aliases": [
+        "SOFTSWISS",
+        "SOFTSWISS Casino Platform",
+        "SOFTSWISS Game Aggregator",
+        "SOFTSWISS PAM",
+        "SOFTSWISS Sportsbook"
+      ],
+      "studio_aliases": [
+        "SOFTSWISS Casino Platform",
+        "SOFTSWISS Game Aggregator",
+        "SOFTSWISS PAM",
+        "SOFTSWISS Sportsbook"
+      ],
+      "roles": [
+        "aggregation",
+        "casino_platform",
+        "pam",
+        "sportsbook"
+      ],
+      "rule_ids": [
+        "credit_softswiss_aggregation",
+        "credit_softswiss_casino_platform",
+        "credit_softswiss_pam",
+        "credit_softswiss_sportsbook",
+        "softswiss_cdn"
+      ],
+      "source_urls": [
+        "https://www.softswiss.com/casino-platform/",
+        "https://www.softswiss.com/game-aggregator/",
+        "https://www.softswiss.com/news/softswiss-sportsbook-launches-with-oshi-and-arlekincasino/",
+        "https://www.softswiss.com/news/softswiss-sportsbook-truelabel-integration-simplifies-betting-launches/"
+      ]
+    },
+    {
+      "id": "provider_spribe",
+      "name": "SPRIBE",
+      "aliases": [
+        "Aviator",
+        "SPRIBE"
+      ],
+      "studio_aliases": [
+        "SPRIBE"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_spribe",
+        "title_aviator"
+      ],
+      "source_urls": [
+        "https://www.spribe.co/games/aviator"
+      ]
+    },
+    {
+      "id": "provider_salesforce",
+      "name": "Salesforce",
+      "aliases": [
+        "Salesforce"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "customer_support",
+        "personalization"
+      ],
+      "rule_ids": [
+        "salesforce",
+        "salesforce_embedded",
+        "salesforce_sandbox_chaticon"
+      ],
+      "source_urls": [
+        "https://developer.salesforce.com/docs/marketing/personalization/guide/sitemapping-getting-started.html",
+        "https://developer.salesforce.com/docs/service/embedded-service/overview"
+      ]
+    },
+    {
+      "id": "provider_sentry",
+      "name": "Sentry",
+      "aliases": [
+        "Sentry"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "error_monitoring"
+      ],
+      "rule_ids": [
+        "sentry_bundle"
+      ],
+      "source_urls": [
+        "https://docs.sentry.io/platforms/javascript/guides/angular/"
+      ]
+    },
+    {
+      "id": "provider_sitescout",
+      "name": "SiteScout",
+      "aliases": [
+        "SiteScout"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "advertising_analytics"
+      ],
+      "rule_ids": [
+        "sitescout_pixels"
+      ],
+      "source_urls": [
+        "https://www.sitescout.com/"
+      ]
+    },
+    {
+      "id": "provider_slotegrator",
+      "name": "Slotegrator",
+      "aliases": [
+        "APIgrator",
+        "Slotegrator",
+        "Slotegrator APIgrator"
+      ],
+      "studio_aliases": [
+        "APIgrator",
+        "Slotegrator APIgrator"
+      ],
+      "roles": [
+        "aggregation"
+      ],
+      "rule_ids": [
+        "credit_slotegrator_aggregation"
+      ],
+      "source_urls": [
+        "https://slotegrator.pro/gambling_news/pixmove-games-now-available-through-apigrator/"
+      ]
+    },
+    {
+      "id": "provider_slotmill",
+      "name": "Slotmill",
+      "aliases": [
+        "Money Jar 2",
+        "Slotmill"
+      ],
+      "studio_aliases": [
+        "Slotmill"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_slotmill",
+        "title_money_jar_2"
+      ],
+      "source_urls": [
+        "https://slotmill.com/games/money-jar-2"
+      ]
+    },
+    {
+      "id": "provider_smartico",
+      "name": "Smartico",
+      "aliases": [
+        "Smartico"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "engagement_sdk",
+        "gamification",
+        "inbox"
+      ],
+      "rule_ids": [
+        "sm_gf",
+        "sm_inbox",
+        "sm_init"
+      ],
+      "source_urls": [
+        "https://help.smartico.ai/welcome/technical-guides/front-end-integration",
+        "https://help.smartico.ai/welcome/technical-guides/front-end-integration/extended-integration"
+      ]
+    },
+    {
+      "id": "provider_snapchat",
+      "name": "Snapchat",
+      "aliases": [
+        "Snapchat"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "advertising_pixel"
+      ],
+      "rule_ids": [
+        "snapchat_pixel"
+      ],
+      "source_urls": [
+        "https://businesshelp.snapchat.com/s/article/snap-pixel-about"
+      ]
+    },
+    {
+      "id": "provider_soft2bet",
+      "name": "Soft2Bet",
+      "aliases": [
+        "Motivational Engineering Gaming Application",
+        "Soft2Bet",
+        "Soft2Bet MEGA",
+        "Soft2Bet PAM"
+      ],
+      "studio_aliases": [
+        "Motivational Engineering Gaming Application",
+        "Soft2Bet MEGA",
+        "Soft2Bet PAM"
+      ],
+      "roles": [
+        "gamification",
+        "pam"
+      ],
+      "rule_ids": [
+        "credit_soft2bet_gamification",
+        "credit_soft2bet_pam"
+      ],
+      "source_urls": [
+        "https://www.soft2bet.com/products/pam",
+        "https://www.soft2bet.com/services/gamification"
+      ]
+    },
+    {
+      "id": "provider_softgamings",
+      "name": "SoftGamings",
+      "aliases": [
+        "SoftGamings",
+        "SoftGamings Game Aggregation"
+      ],
+      "studio_aliases": [
+        "SoftGamings Game Aggregation"
+      ],
+      "roles": [
+        "aggregation"
+      ],
+      "rule_ids": [
+        "credit_softgamings_aggregation"
+      ],
+      "source_urls": [
+        "https://www.softgamings.com/products/game-aggregation/"
+      ]
+    },
+    {
+      "id": "provider_solitics",
+      "name": "Solitics",
+      "aliases": [
+        "Solitics",
+        "Solitics CRM"
+      ],
+      "studio_aliases": [
+        "Solitics",
+        "Solitics CRM"
+      ],
+      "roles": [
+        "engagement"
+      ],
+      "rule_ids": [
+        "credit_solitics_engagement"
+      ],
+      "source_urls": [
+        "https://solitics.com/crm-marketing/"
+      ]
+    },
+    {
+      "id": "provider_spinomenal",
+      "name": "Spinomenal",
+      "aliases": [
+        "Demi Gods Rising",
+        "Spinomenal"
+      ],
+      "studio_aliases": [
+        "Spinomenal"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_spinomenal",
+        "title_demi_gods_rising"
+      ],
+      "source_urls": [
+        "https://spinomenal.com/portfolio/demi-gods-rising/"
+      ]
+    },
+    {
+      "id": "provider_sportingtech",
+      "name": "Sportingtech",
+      "aliases": [
+        "Sportingtech",
+        "Sportingtech Platform",
+        "Sportingtech Sportsbook"
+      ],
+      "studio_aliases": [
+        "Sportingtech",
+        "Sportingtech Platform",
+        "Sportingtech Sportsbook"
+      ],
+      "roles": [
+        "platform",
+        "sportsbook"
+      ],
+      "rule_ids": [
+        "credit_sportingtech_platform",
+        "credit_sportingtech_sportsbook"
+      ],
+      "source_urls": [
+        "https://sportingtech.com/platform/"
+      ]
+    },
+    {
+      "id": "provider_sportradar",
+      "name": "Sportradar",
+      "aliases": [
+        "ORAKO Sportsbook",
+        "Sportradar",
+        "Sportradar ORAKO"
+      ],
+      "studio_aliases": [
+        "ORAKO Sportsbook",
+        "Sportradar ORAKO"
+      ],
+      "roles": [
+        "sports_data",
+        "sports_widget",
+        "sportsbook"
+      ],
+      "rule_ids": [
+        "credit_sportradar_sportsbook",
+        "sportradar_ads_tracker",
+        "sr",
+        "sr_track"
+      ],
+      "source_urls": [
+        "https://docs.sportradar.com/resources/widgets/docs/match-tracker/match-tracker",
+        "https://sportradar.com/betting-gaming/orako-sportsbook/?lang=en-us",
+        "https://www.sportradar.com/"
+      ]
+    },
+    {
+      "id": "provider_sprinklr",
+      "name": "Sprinklr",
+      "aliases": [
+        "Sprinklr"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "customer_support"
+      ],
+      "rule_ids": [
+        "sprinklr_chat_widget",
+        "sprinklr_livechat"
+      ],
+      "source_urls": [
+        "https://www.sprinklr.com/"
+      ]
+    },
+    {
+      "id": "provider_st8",
+      "name": "St8",
+      "aliases": [
+        "St8",
+        "St8 Game Aggregation",
+        "St8.io"
+      ],
+      "studio_aliases": [
+        "St8 Game Aggregation",
+        "St8.io"
+      ],
+      "roles": [
+        "aggregation"
+      ],
+      "rule_ids": [
+        "credit_st8_aggregation"
+      ],
+      "source_urls": [
+        "https://st8.io/"
+      ]
+    },
+    {
+      "id": "provider_stats_perform",
+      "name": "Stats Perform",
+      "aliases": [
+        "Opta by Stats Perform",
+        "Stats Perform"
+      ],
+      "studio_aliases": [
+        "Opta by Stats Perform",
+        "Stats Perform"
+      ],
+      "roles": [
+        "sports_data"
+      ],
+      "rule_ids": [
+        "credit_stats_perform_sports_data"
+      ],
+      "source_urls": [
+        "https://www.statsperform.com/products/live-stats-visualisations/"
+      ]
+    },
+    {
+      "id": "provider_stripe",
+      "name": "Stripe",
+      "aliases": [
+        "Stripe"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "payment_ui"
+      ],
+      "rule_ids": [
+        "stripe"
+      ],
+      "source_urls": [
+        "https://docs.stripe.com/payments/amazon-pay/set-up-future-payments?locale=fr-FR&payment-ui=direct-api"
+      ]
+    },
+    {
+      "id": "provider_swapped",
+      "name": "Swapped",
+      "aliases": [
+        "Swapped"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "crypto_onramp"
+      ],
+      "rule_ids": [
+        "swapped_payment_methods"
+      ],
+      "source_urls": [
+        "https://www.swapped.com/"
+      ]
+    },
+    {
+      "id": "provider_swintt",
+      "name": "Swintt",
+      "aliases": [
+        "Seventy Seven",
+        "Swintt"
+      ],
+      "studio_aliases": [
+        "Swintt"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_swintt",
+        "title_seventy_seven"
+      ],
+      "source_urls": [
+        "https://swintt.com/games/seventy-seven"
+      ]
+    },
+    {
+      "id": "provider_telegram",
+      "name": "Telegram",
+      "aliases": [
+        "Telegram"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "mini_app_auth"
+      ],
+      "rule_ids": [
+        "telegram_web_app"
+      ],
+      "source_urls": [
+        "https://core.telegram.org/bots/webapps"
+      ]
+    },
+    {
+      "id": "provider_the_trade_desk",
+      "name": "The Trade Desk",
+      "aliases": [
+        "The Trade Desk"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "advertising_analytics"
+      ],
+      "rule_ids": [
+        "thetradedesk_adsrvr"
+      ],
+      "source_urls": [
+        "https://www.thetradedesk.com/"
+      ]
+    },
+    {
+      "id": "provider_thrill_originals",
+      "name": "Thrill Originals",
+      "aliases": [
+        "Thrill Originals"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "thrill_originals_loader"
+      ],
+      "source_urls": [
+        "https://cdn.originals.thrill-games.com/v1.1.0/game-loader.js"
+      ]
+    },
+    {
+      "id": "provider_thrilltech",
+      "name": "ThrillTech",
+      "aliases": [
+        "ThrillTech"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "jackpot_provider"
+      ],
+      "rule_ids": [
+        "thrilltech_jackpot"
+      ],
+      "source_urls": [
+        "https://www.thrilltech.com/"
+      ]
+    },
+    {
+      "id": "provider_thumbmarkjs",
+      "name": "ThumbmarkJS",
+      "aliases": [
+        "ThumbmarkJS"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "device_fingerprinting"
+      ],
+      "rule_ids": [
+        "thumbmarkjs_bundle"
+      ],
+      "source_urls": [
+        "https://www.npmjs.com/package/@thumbmarkjs/thumbmarkjs"
+      ]
+    },
+    {
+      "id": "provider_thunderkick",
+      "name": "Thunderkick",
+      "aliases": [
+        "Esqueleto Explosivo",
+        "Pink Elephants",
+        "Thunderkick"
+      ],
+      "studio_aliases": [
+        "Thunderkick"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_thunderkick",
+        "title_esqueleto_explosivo",
+        "title_pink_elephants"
+      ],
+      "source_urls": [
+        "https://www.thunderkick.com/what-is-thunderkick/"
+      ]
+    },
+    {
+      "id": "provider_tiktok",
+      "name": "TikTok",
+      "aliases": [
+        "TikTok"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "advertising_pixel"
+      ],
+      "rule_ids": [
+        "tiktok_pixel"
+      ],
+      "source_urls": [
+        "https://business-api.tiktok.com/portal/docs?id=1739585180686338"
+      ]
+    },
+    {
+      "id": "provider_urgent_games",
+      "name": "Urgent Games",
+      "aliases": [
+        "Urgent Games",
+        "UrgentGames"
+      ],
+      "studio_aliases": [
+        "Urgent Games",
+        "UrgentGames"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_urgent_games"
+      ],
+      "source_urls": [
+        "https://www.betus.com.pa/online-casino/"
+      ]
+    },
+    {
+      "id": "provider_vwo",
+      "name": "VWO",
+      "aliases": [
+        "VWO"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "experimentation"
+      ],
+      "rule_ids": [
+        "vwo_experimentation"
+      ],
+      "source_urls": [
+        "https://vwo.com/docs/"
+      ]
+    },
+    {
+      "id": "provider_vercel",
+      "name": "Vercel",
+      "aliases": [
+        "Vercel"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "performance_monitoring"
+      ],
+      "rule_ids": [
+        "vercel_speed_insights"
+      ],
+      "source_urls": [
+        "https://vercel.com/docs/speed-insights/quickstart"
+      ]
+    },
+    {
+      "id": "provider_veriff",
+      "name": "Veriff",
+      "aliases": [
+        "Veriff"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "identity_kyc"
+      ],
+      "rule_ids": [
+        "veriff_bundle",
+        "veriff_cdn"
+      ],
+      "source_urls": [
+        "https://www.npmjs.com/package/@veriff/incontext-sdk"
+      ]
+    },
+    {
+      "id": "provider_wazdan",
+      "name": "Wazdan",
+      "aliases": [
+        "9 Coins",
+        "Power of Gods Egypt",
+        "Wazdan"
+      ],
+      "studio_aliases": [
+        "Wazdan"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_wazdan",
+        "title_9_coins",
+        "title_power_of_gods_egypt"
+      ],
+      "source_urls": [
+        "https://wazdan.com/news/partnerships/wazdan-partners-with-8888-bg-to-expand-bulgarian-presence"
+      ]
+    },
+    {
+      "id": "provider_wicked_games",
+      "name": "Wicked Games",
+      "aliases": [
+        "Wicked Games"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "wicked_games_lobby_media"
+      ],
+      "source_urls": [
+        "https://www.wickedgames.com/"
+      ]
+    },
+    {
+      "id": "provider_x_twitter",
+      "name": "X (Twitter)",
+      "aliases": [
+        "X (Twitter)"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "advertising_pixel"
+      ],
+      "rule_ids": [
+        "twitter_ads_event",
+        "twitter_ads_hosts",
+        "twitter_ads_pixel"
+      ],
+      "source_urls": [
+        "https://business.x.com/en/help/campaign-setup/campaign-targeting/audience-targeting/tailored-audiences-from-web"
+      ]
+    },
+    {
+      "id": "provider_xtremepush",
+      "name": "Xtremepush",
+      "aliases": [
+        "Xtremepush",
+        "Xtremepush Loyalty"
+      ],
+      "studio_aliases": [
+        "Xtremepush Loyalty"
+      ],
+      "roles": [
+        "loyalty",
+        "web_messaging"
+      ],
+      "rule_ids": [
+        "credit_xtremepush_loyalty",
+        "xp",
+        "xp_cdn",
+        "xp_queue"
+      ],
+      "source_urls": [
+        "https://docs.xtremepush.com/docs/understanding-loyalty-tokens",
+        "https://docs.xtremepush.com/docs/web-sdk-import"
+      ]
+    },
+    {
+      "id": "provider_yggdrasil_gaming",
+      "name": "Yggdrasil Gaming",
+      "aliases": [
+        "Golden Fish Tank 2",
+        "Vikings Go Berzerk",
+        "Yggdrasil",
+        "Yggdrasil Gaming"
+      ],
+      "studio_aliases": [
+        "Yggdrasil",
+        "Yggdrasil Gaming"
+      ],
+      "roles": [
+        "game_content"
+      ],
+      "rule_ids": [
+        "studio_yggdrasil_gaming",
+        "title_golden_fish_tank_2",
+        "title_vikings_go_berzerk"
+      ],
+      "source_urls": [
+        "https://yggdrasilgaming.com/news/yggdrasil-boosts-bulgaria-reach-with-bet-bg-deal"
+      ]
+    },
+    {
+      "id": "provider_zendesk",
+      "name": "Zendesk",
+      "aliases": [
+        "Zendesk"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "customer_support"
+      ],
+      "rule_ids": [
+        "zendesk"
+      ],
+      "source_urls": [
+        "https://developer.zendesk.com/documentation/classic-web-widget-sdks/web-widget/quickstart-tutorials/web-widget-javascript-apis/"
+      ]
+    },
+    {
+      "id": "provider_ziqni",
+      "name": "Ziqni",
+      "aliases": [
+        "Ziqni"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "gamification"
+      ],
+      "rule_ids": [
+        "zi_mem",
+        "zi_ux",
+        "ziqni"
+      ],
+      "source_urls": [
+        "https://www.npmjs.com/package/%40ziqni-tech/gamification-ux-package",
+        "https://www.npmjs.com/package/%40ziqni-tech/member-widget"
+      ]
+    },
+    {
+      "id": "provider_i18nexus",
+      "name": "i18nexus",
+      "aliases": [
+        "i18nexus"
+      ],
+      "studio_aliases": [],
+      "roles": [
+        "localization"
+      ],
+      "rule_ids": [
+        "i18nexus_translations"
+      ],
+      "source_urls": [
+        "https://i18nexus.com/"
+      ]
+    }
+  ]
+}

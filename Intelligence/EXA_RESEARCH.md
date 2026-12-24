@@ -19,11 +19,16 @@ disambiguate similarly named entities.
 | `funding` | Funding rounds, investors, ownership, financial disclosures/revenue/valuation | `summary`, `funding_rounds[].{round, amount, date, investors, details}`, `known_investors` |
 | `licenses` | Gambling, gaming, sports betting, lottery, financial and other operating licenses/registrations | `summary`, `licenses[].{authority, jurisdiction, license_type, license_number, status, details}` |
 | `company_profile` | Legal entity, registration number, incorporation jurisdiction, HQ, founding year, ownership, brands, markets and recent developments | `summary`, `legal_name`, `registration_number`, `incorporation_jurisdiction`, `headquarters`, `founded`, `ownership`, `brands`, `markets`, `recent_developments` |
+| `technology_and_supplier_relationships` *(selective)* | PAM/sportsbook partnerships, CRM/gamification implementations, game aggregation agreements, supplier case studies, technology migrations, commercial announcements | `summary`, `partnerships[].{supplier, platform_or_product, relationship_type, status, announcement_date, evidence_details}`, `migrations`, `commercial_notes` |
 
-Why four requests: Exa structured output schemas are limited to 10 total
-properties across the whole schema (with up to two object nesting levels below
-the root). Splitting directions keeps each schema small, improves extraction
-reliability and isolates failures to one research area.
+Why the four baseline requests: Exa structured output schemas are limited to 10
+total properties across the whole schema (with up to two object nesting levels
+below the root). Splitting directions keeps each schema small, improves
+extraction reliability and isolates failures to one research area. The fifth
+direction is not run automatically for every operator: `enrichment_planner.py`
+requests it only for supplier-evidence or coverage gaps, and
+`collect_exa_supplier_research()` merges just that one direction into the
+existing raw artifact without re-running or re-billing the baseline queries.
 
 `systemPrompt` instructs Exa to prefer official company pages, regulator
 registers, securities filings and reputable press, distinguish current from
@@ -33,9 +38,11 @@ dates/jurisdictions when known.
 ## Processing flow
 
 1. **Collection** — `collect_exa_research()` (`Intelligence/runners/exa_runner.py`)
-   runs the four directions against `POST {EXA_API_BASE}/search` with
+   runs the four baseline directions against `POST {EXA_API_BASE}/search` with
    `x-api-key`, `type=deep` (configurable), bounded highlights
-   (`contents.highlights.maxCharacters = 1200`) and `outputSchema`.
+   (`contents.highlights.maxCharacters = 1200`) and `outputSchema`; the
+   optional fifth direction is collected separately by
+   `collect_exa_supplier_research()`.
    Writes `data/<domain>/raw/exa_<domain>.json` containing per-direction
    query, status/reason, result metadata (`title`, `url`, `published_date`,
    bounded `highlights`), structured `output.content`, normalized

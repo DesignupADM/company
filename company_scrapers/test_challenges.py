@@ -32,10 +32,18 @@ class ChallengeTests(unittest.TestCase):
                     b"Example.com is not available in your country</p>"
                 ),
             ),
+            HtmlResponse(
+                url,
+                status=403,
+                body=(
+                    b"<title>Service Unavailable</title><p>We are unable "
+                    b"to serve you right now due to geolocation.</p>"
+                ),
+            ),
         ):
             with self.assertRaises(ChallengeDetected):
                 self.middleware.process_response(self.request, response)
-        self.assertEqual(self.middleware.stats.inc_value.call_count, 6)
+        self.assertEqual(self.middleware.stats.inc_value.call_count, 7)
 
     def test_pass_through(self):
         url = self.request.url
@@ -43,6 +51,15 @@ class ChallengeTests(unittest.TestCase):
             Response(url),
             HtmlResponse(url, status=429, body=b"Slow down"),
             HtmlResponse(url, body=b'<form><div class="g-recaptcha"></div></form>'),
+            HtmlResponse(
+                url,
+                status=200,
+                body=(
+                    b"<html><head><title>Online Casino</title></head><body>"
+                    b'<script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script>'
+                    b"<h1>Real page</h1></body></html>"
+                ),
+            ),
         ):
             self.assertIs(self.middleware.process_response(self.request, response), response)
         self.middleware.stats.inc_value.assert_not_called()

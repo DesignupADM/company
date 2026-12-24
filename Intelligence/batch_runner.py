@@ -212,10 +212,32 @@ def _summarize_report(report: Any) -> Dict[str, Any]:
             "state_changes": len(comparison.get("state_changes") or []),
             "no_longer_observed": len(comparison.get("no_longer_observed") or []),
         }
+    entity = (
+        report.get("entity_resolution")
+        if isinstance(report.get("entity_resolution"), dict)
+        else {}
+    )
+    contextual = (
+        report.get("contextual_evidence")
+        if isinstance(report.get("contextual_evidence"), dict)
+        else {}
+    )
+    regulatory = (
+        report.get("regulatory")
+        if isinstance(report.get("regulatory"), dict)
+        else {}
+    )
+    coverage = report.get("coverage") if isinstance(report.get("coverage"), dict) else {}
+    primary = entity.get("primary_entity") if isinstance(entity.get("primary_entity"), dict) else {}
     return {
         "detected_technologies": list(tech.get("detected_technologies") or []),
         "igaming_finding_count": len(igaming.get("findings") or []),
         "igaming_providers": sorted((igaming.get("provider_summary") or {}).keys()),
+        "contextual_provider_count": len(contextual.get("provider_summary") or {}),
+        "primary_entity": primary.get("name"),
+        "regulatory_record_count": len(regulatory.get("records") or []),
+        "coverage_status": coverage.get("status"),
+        "coverage_ratio": coverage.get("substantive_page_coverage"),
         "stack_changes": changes,
         "exa_status": exa.get("status"),
         "ai_status": ai.get("status"),
@@ -229,6 +251,7 @@ def run_batch(
     collect_infra: bool = True,
     run_ai_analysis: bool = True,
     collect_exa: bool = True,
+    collect_regulatory_data: bool = False,
     analyzers: Optional[List[str]] = None,
     summary_path: Optional[Path] = None,
     runner: Optional[Callable[..., Dict[str, Any]]] = None,
@@ -277,6 +300,7 @@ def run_batch(
                 collect_infra=collect_infra,
                 run_ai_analysis=run_ai_analysis,
                 collect_exa=collect_exa,
+                collect_regulatory_data=collect_regulatory_data,
             )
             record.update(_summarize_report(report))
             record.update({
@@ -311,6 +335,7 @@ def run_batch(
             "collect_infra": collect_infra,
             "run_ai_analysis": run_ai_analysis,
             "collect_exa": collect_exa,
+            "collect_regulatory_data": collect_regulatory_data,
             "analyzers": list(
                 DEFAULT_ANALYZERS if analyzers is None else analyzers
             ),
@@ -353,6 +378,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "--no-exa",
         action="store_true",
         help="Skip Exa external research collection (reuse existing raw artifact if present)",
+    )
+    parser.add_argument(
+        "--regulatory",
+        action="store_true",
+        help="Collect official regulatory register matches before analysis",
     )
     parser.add_argument(
         "--analyzers",
@@ -418,6 +448,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         collect_infra=not args.no_infra,
         run_ai_analysis=not args.no_ai,
         collect_exa=not args.no_exa,
+        collect_regulatory_data=args.regulatory,
         analyzers=args.analyzers,
         summary_path=Path(args.summary),
     )

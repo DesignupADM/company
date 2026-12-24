@@ -11,6 +11,7 @@ from scrapy import Request
 from scrapy.exceptions import IgnoreRequest
 from scrapy.http import HtmlResponse
 
+from company_scrapers.browserless import _events_to_har, _write_bap_har
 from company_scrapers.challenges import is_challenge_response, is_age_verification_response
 from company_scrapers.extensions.har_capture.har_capture import har_entry
 from company_scrapers.network_har import har_to_txt
@@ -188,6 +189,60 @@ class MiddlewareTests(unittest.TestCase):
 
 
 class HarCaptureTests(unittest.TestCase):
+    def test_browserless_event_har_preserves_redirects_and_final_document(self):
+        events = [
+            {
+                "status": 307,
+                "url": "https://www.example.com/",
+                "method": "GET",
+                "type": "document",
+                "headers": [{"name": "Location", "value": "https://example.com/"}],
+            },
+            {
+                "status": 200,
+                "url": "https://example.com/",
+                "method": "GET",
+                "type": "document",
+                "headers": [{"name": "content-type", "value": "text/html; charset=utf-8"}],
+            },
+        ]
+        har = _events_to_har(
+            events,
+            "https://www.example.com/",
+            "Example",
+            "<html>final</html>",
+            final_url="https://example.com/",
+        )
+        page = har["log"]["pages"][0]
+        self.assertNotIn("%f", page["startedDateTime"])
+        self.assertRegex(page["startedDateTime"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$")
+        entries = har["log"]["entries"]
+        self.assertEqual(entries[0]["response"]["redirectURL"], "https://example.com/")
+        self.assertEqual(entries[1]["response"]["content"]["text"], "<html>final</html>")
+        self.assertEqual(entries[1]["response"]["content"]["mimeType"], "text/html; charset=utf-8")
+
+        tmp = tempfile.mkdtemp(prefix="bap_har_")
+        try:
+            har_path = os.path.join(tmp, "network_example.com.har")
+            html_path = os.path.join(tmp, "network_example.com.html")
+            result = _write_bap_har(
+                events,
+                "https://www.example.com/",
+                "Example",
+                "<html>final</html>",
+                har_path,
+                html_path=html_path,
+                final_url="https://example.com/",
+            )
+            self.assertEqual(result["entries"], 2)
+            self.assertTrue(os.path.isfile(har_path))
+            self.assertTrue(os.path.isfile(html_path))
+            self.assertTrue(os.path.isfile(result["txt_path"]))
+            saved = json.loads(open(har_path, encoding="utf-8").read())
+            self.assertEqual(saved["log"]["creator"]["name"], "ScrapyHAR-BrowserlessBAP")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def test_har_entry_without_response_reason(self):
         req = Request("https://example.com/")
         resp = HtmlResponse("https://example.com/", body=b"<html>hi</html>")
@@ -218,6 +273,32 @@ class HarCaptureTests(unittest.TestCase):
                 lines = f.read().splitlines()
             self.assertEqual(lines[0], "Total entries: 1")
             self.assertEqual(lines[1], "200 | GET | text/html | https://example.com/")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_har_to_txt_redacts_sensitive_query_values(self):
+        tmp = tempfile.mkdtemp(prefix="har_txt_redact_")
+        try:
+            har_path = os.path.join(tmp, "network_example.har")
+            data = {
+                "log": {
+                    "entries": [{
+                        "request": {
+                            "method": "GET",
+                            "url": "https://example.com/fp/abc?apiKey=SECRET_KEY&visitorGuid=SECRET_ID&normal=ok",
+                        },
+                        "response": {"status": 200, "content": {"mimeType": "text/javascript"}},
+                    }]
+                }
+            }
+            with open(har_path, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            txt_path = har_to_txt(har_path)
+            text = open(txt_path, encoding="utf-8").read()
+            self.assertNotIn("SECRET_KEY", text)
+            self.assertNotIn("SECRET_ID", text)
+            self.assertIn("apiKey=%5BREDACTED%5D", text)
+            self.assertIn("normal=ok", text)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

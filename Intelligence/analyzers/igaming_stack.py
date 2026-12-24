@@ -4,7 +4,8 @@ Wraps the offline ``stack_evidence`` engine (Promofy-Stack-Kit) and adds the
 pipeline concerns required by the research:
 
   L1  Documented integration matching  - exact public asset / inline JS /
-      component / credit / game-row rules (276 rules, 139 providers).
+      component / credit / game-row rules (308 rules, 159 providers,
+      including 2 generic storefront JSON catalogue extractors).
   L2  Game catalogue classification    - approved public catalogue rows or one
       reviewed public JSON listing in the HAR (casino scope only).
   L3  Evidence reconciliation          - aggregates by capture/provider/role
@@ -95,6 +96,7 @@ _ROLE_CATEGORY = {
     "remote_config": "platform_services",
     "search": "platform_services",
     "realtime_database": "platform_services",
+    "realtime_messaging": "platform_services",
     "media_cdn": "infrastructure",
     "edge_trace": "infrastructure",
     "crypto_onramp": "payments",
@@ -104,6 +106,10 @@ _ROLE_CATEGORY = {
     "click_fraud_protection": "fraud_device_intelligence",
     "localization": "platform_services",
     "rum_observability": "observability",
+    "log_observability": "observability",
+    "user_research": "analytics",
+    "frontend_framework": "frontend_tooling",
+    "frontend_assets": "frontend_tooling",
     "experimentation": "analytics",
     "headless_cms": "platform_services",
     "cloud_api": "infrastructure",
@@ -137,20 +143,28 @@ _SCOPE_KEYWORDS = {
 }
 
 _CHALLENGE_TITLE_RE = re.compile(
-    r"<title[^>]*>[^<]{0,140}\b(?:"
+    r"\b(?:"
     r"just a moment|attention required|checking your browser|"
-    r"verify you are human|one more step|access denied|ddos-guard"
+    r"verify you are human|one more step|access denied|ddos-guard|"
+    r"service unavailable|restricted country"
     r")\b",
     re.IGNORECASE,
 )
 _CHALLENGE_MARKERS = (
-    "challenge-platform",
     "cf_chl_opt",
     'id="challenge-form"',
     "challenge-error-text",
     "cf-browser-verification",
 )
-_CHALLENGE_WIDGET_MARKERS = ("cf-chl-widget", "cf-chl-")
+# Challenge widgets/JSD script references can legitimately be embedded in a
+# full rendered page (e.g. Cloudflare's JSD snippet includes
+# "/cdn-cgi/challenge-platform/scripts/jsd/main.js" on normal pages), so only
+# treat these as restriction markers on compact challenge-sized documents.
+_CHALLENGE_WIDGET_MARKERS = (
+    "challenge-platform",
+    "cf-chl-widget",
+    "cf-chl-",
+)
 _RESTRICTED_IFRAME_RE = re.compile(
     r"<iframe\b[^>]*\bsrc\s*=\s*[\"'][^\"']*"
     r"(?:countryblock|country-block|geoblock|geo-block)"
@@ -160,7 +174,9 @@ _RESTRICTED_IFRAME_RE = re.compile(
 _ACCESS_RESTRICTION_RE = re.compile(
     r"<title[^>]*>\s*403\s*</title>|"
     r"not available in your country|"
+    r"not available in your region|"
     r"due to regulatory requirements|"
+    r"due to geolocation|"
     r"website is not available",
     re.IGNORECASE,
 )
@@ -212,7 +228,9 @@ def _registry_metadata(stack) -> Dict[str, Any]:
             "name": "promofy-stack-evidence",
             "version": VERSION,
             "rule_count": len(RULES),
-            "provider_count": len({r["provider"] for r in RULES}),
+            "provider_count": len({
+                r["provider"] for r in RULES if r.get("kind") != "json"
+            }),
         }
     except Exception:  # noqa: BLE001
         return {"name": "promofy-stack-evidence", "version": None,
@@ -330,8 +348,23 @@ def _looks_restricted(html: str) -> bool:
     if not html:
         return False
     head = html[:262144]
-    if _CHALLENGE_TITLE_RE.search(head):
-        return True
+    title_matches = list(re.finditer(r"<title[^>]*>(.*?)</title>", head, re.I | re.S))
+    first_title = ""
+    if title_matches:
+        first_title = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", title_matches[0].group(1))).strip()
+    if first_title:
+        if _CHALLENGE_TITLE_RE.search(first_title):
+            return True
+        # A real page title means later embedded challenge markup (for example
+        # an appended Cloudflare challenge shell/template) must not discard a
+        # substantive capture. Still honour explicit geo/regulatory notices.
+        if _RESTRICTED_IFRAME_RE.search(head) or _ACCESS_RESTRICTION_RE.search(head):
+            return True
+        if len(html) < 50000 and any(
+            marker in head.lower() for marker in _CHALLENGE_WIDGET_MARKERS
+        ):
+            return True
+        return False
     if _RESTRICTED_IFRAME_RE.search(head):
         return True
     if _ACCESS_RESTRICTION_RE.search(head):
@@ -568,6 +601,8 @@ def _run_capture(
     base["conflicting_pairs"] = result.get("conflicting_pairs", [])
     base["findings"] = result.get("findings", [])
     base["primary_providers"] = result.get("primary_providers", {})
+    if isinstance(result.get("json_catalogue"), dict):
+        base["json_catalogue"] = result["json_catalogue"]
 
     coverage = base["coverage"] or {}
     if restricted:
@@ -908,6 +943,39 @@ def analyze(
     aggregated = _aggregate(capture_results)
     result.update(aggregated)
 
+    json_catalogues = [
+        cap.get("json_catalogue")
+        for cap in capture_results
+        if isinstance(cap.get("json_catalogue"), dict)
+    ]
+    if json_catalogues:
+        rules_used = set()
+        suppliers = set()
+        titles = set()
+        pairs = set()
+        records = 0
+        for item in json_catalogues:
+            rules_used.update(str(rule_id) for rule_id in (item.get("rules") or []) if rule_id)
+            records += int(item.get("records") or 0)
+            suppliers.update(str(name) for name in (item.get("suppliers") or []) if name)
+            titles.update(str(name) for name in (item.get("titles") or []) if name)
+            for pair in item.get("pairs") or []:
+                if isinstance(pair, dict) and pair.get("supplier") and pair.get("title"):
+                    pairs.add((str(pair["supplier"]), str(pair["title"])))
+        result["json_catalogue"] = {
+            "rules": sorted(rules_used),
+            "records": records,
+            "unique_suppliers": len(suppliers),
+            "suppliers": sorted(suppliers)[:500],
+            "unique_titles": len(titles),
+            "titles": sorted(titles)[:500],
+            "unique_pairs": len(pairs),
+            "pairs": [
+                {"supplier": supplier, "title": title}
+                for supplier, title in sorted(pairs)[:500]
+            ],
+        }
+
     extra_warnings = set(manifest_warnings + catalogue_warnings)
     if catalogue_rows and any(cap.scope != "casino" for cap in captures):
         extra_warnings.add("catalogue_scope_ignored")
@@ -929,8 +997,13 @@ def analyze(
         "public_listing_selectors": public_listing_selectors,
         "capture_ids": [cap.capture_id for cap in captures],
     }
+    if json_catalogues:
+        result["coverage"]["json_catalogue_records"] = int(
+            (result.get("json_catalogue") or {}).get("records") or 0
+        )
 
     casino_applied = any(cap.scope == "casino" for cap in captures)
+    catalogue_applied = casino_applied or bool(json_catalogues)
     reconciliation = "complete"
     history: Dict[str, Any] = {"enabled": bool(write_history)}
 
@@ -971,9 +1044,12 @@ def analyze(
             "ai_calls": 0,
         },
         "L2_game_catalogue_classification": {
-            "status": "applied" if casino_applied else "not_applicable",
+            "status": "applied" if catalogue_applied else "not_applicable",
             "catalogue_rows": len(catalogue_rows or []),
             "public_listing_selectors": public_listing_selectors,
+            "json_catalogue_records": int(
+                (result.get("json_catalogue") or {}).get("records") or 0
+            ) if json_catalogues else 0,
             "ai_calls": 0,
         },
         "L3_evidence_reconciliation": {
