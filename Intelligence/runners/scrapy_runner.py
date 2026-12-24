@@ -114,7 +114,8 @@ def run_scrapy(
 
     # Build the scrapy command
     # We run from the company_scrapers project directory
-    scrapy_project = Path("/home/coder/Company Intelligence/comapny scrapers")
+    repo_root = Path(__file__).resolve().parents[2]
+    scrapy_project = repo_root / "company_scrapers"
     scrapy_cfg = scrapy_project / "scrapy.cfg"
 
     # Use the project's virtualenv python if available (Scrapy is installed there)

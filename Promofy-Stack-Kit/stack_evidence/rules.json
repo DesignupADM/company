@@ -1781,6 +1781,21 @@
     "limit": "Bundled incognito/device detection SDK; not proof of enforcement."
   },
   {
+    "id": "seon_resolver",
+    "provider": "SEON",
+    "role": "device_fingerprinting",
+    "kind": "path",
+    "host_suffix": "seondfresolver.com",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/.*$",
+    "sample": "https://demo.seondfresolver.com/",
+    "source": "https://seon.io/",
+    "limit": "SEON device-fingerprinting resolver host; fraud/device-intelligence reference only, not proof of enforcement."
+  },
+  {
     "id": "veriff_cdn",
     "provider": "Veriff",
     "role": "identity_kyc",
@@ -1946,6 +1961,20 @@
     "sample": "https://www.cloudbet.com/app-api/ph/flags/",
     "source": "https://posthog.com/docs/advanced/proxy/nextjs",
     "limit": "Proxied PostHog flags endpoint; aborted/non-successful responses are excluded."
+  },
+  {
+    "id": "posthog_proxy",
+    "provider": "PostHog",
+    "role": "product_analytics",
+    "kind": "path",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/app-api/ph(?:/.*)?$",
+    "sample": "https://www.cloudbet.com/app-api/ph/static/surveys.js",
+    "source": "https://posthog.com/docs/advanced/proxy/nextjs",
+    "limit": "First-party proxied PostHog API/static path; product analytics reference only, not proof of experiment adoption."
   },
   {
     "id": "vercel_speed_insights",
@@ -2304,6 +2333,20 @@
     "limit": "Bundled Cloudflare Turnstile client script; anti-bot/CAPTCHA reference only."
   },
   {
+    "id": "cloudflare_turnstile_api",
+    "provider": "Cloudflare",
+    "role": "bot_protection",
+    "kind": "path",
+    "host": "challenges.cloudflare.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/turnstile/.*$",
+    "sample": "https://challenges.cloudflare.com/turnstile/v0/api.js",
+    "source": "https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/",
+    "limit": "Cloudflare Turnstile widget API script; anti-bot/CAPTCHA reference only."
+  },
+  {
     "id": "maxbet_betpanda_template",
     "provider": "Maxbet",
     "role": "platform",
@@ -2411,6 +2454,20 @@
     "sample": "https://edge.eu1.fullstory.com/s/fs.js",
     "source": "https://help.fullstory.com/hc/en-us/articles/360020623194-Install-FullStory-for-web",
     "limit": "FullStory web SDK/session replay endpoint; not proof of consent or recordings."
+  },
+  {
+    "id": "fullstory_first_party_proxy",
+    "provider": "FullStory",
+    "role": "session_replay",
+    "kind": "path",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/(?:s/fs\\.js|rec/bundle/v2(?:/.*)?)$",
+    "sample": "https://fs.roobet.com/s/fs.js",
+    "source": "https://help.fullstory.com/hc/en-us/articles/360020623194-Install-FullStory-for-web",
+    "limit": "First-party proxied FullStory SDK or bundle endpoint; not proof of consent or recordings."
   },
   {
     "id": "salesforce_embedded",
@@ -2612,6 +2669,24 @@
     "sample": "https://analytics.twitter.com/i/adsct",
     "source": "https://business.x.com/en/help/campaign-setup/campaign-targeting/audience-targeting/tailored-audiences-from-web",
     "limit": "X/Twitter Ads conversion event endpoint; passive observation only."
+  },
+  {
+    "id": "twitter_ads_hosts",
+    "provider": "X (Twitter)",
+    "role": "advertising_pixel",
+    "kind": "path",
+    "host_suffix": [
+      "ads-twitter.com",
+      "analytics.twitter.com"
+    ],
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/.*$",
+    "sample": "https://analytics.twitter.com/i/adsct",
+    "source": "https://business.x.com/en/help/campaign-setup/campaign-targeting/audience-targeting/tailored-audiences-from-web",
+    "limit": "X/Twitter Ads loader or event traffic on dedicated ad hosts; passive observation only, do not retain identifiers or infer ad spend."
   },
   {
     "id": "sprinklr_chat_widget",

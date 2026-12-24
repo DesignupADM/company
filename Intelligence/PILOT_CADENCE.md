@@ -1,0 +1,186 @@
+# Promofy Sales Pilot — Tiered Research Cadence
+
+The pilot uses three levels of effort so 20–50 operator domains can be covered
+without paying for a full scrape and Deep Search on every cycle.
+
+| Phase | Frequency | Collection and analysis | Exa usage | Main output |
+|---|---|---|---|---|
+| Day 1 baseline | Once per operator list | Scrapy + Playwright HAR/HTML, DNS/TLS, all deterministic analyzers, DeepSeek profile | Four Deep Search directions (`management`, `funding`, `licenses`, `company_profile`) | Full `data/<domain>/` tree + `data/batch_day1.json` |
+| Weekly signal sweep | Weekly | Exa Monitors only (no local scrape) | Search monitors with `7d` interval delivered to a webhook | News, partnership, hiring and licensing/regulatory leads for review |
+| Monthly diff | Monthly | Fresh Scrapy + Playwright capture, DNS/TLS, analyzers, DeepSeek profile | Skip new Exa calls (`--no-exa`); existing `raw/exa_<domain>.json` is still analyzed if present | Updated history comparison and `data/batch_monthly_<YYYYMM>.json` |
+
+The deterministic iGaming history comparison is written per domain under
+`data/<domain>/analysis/history/igaming_stack/`. The monthly batch summary
+records `stack_changes`: newly observed components, state changes and
+components no longer observed in comparable captures.
+
+## Operator CSV
+
+Both the batch runner and the monitor setup example use a CSV with a domain
+column and an optional company/operator name column:
+
+```csv
+company_name,domain
+Acme Casino,acme.example
+Beta Sports,beta.example
+```
+
+Accepted header aliases include `company_name`, `operator`, `operator_name`,
+`company`, `brand`, `domain`, `website`, `url` and `site`. A single-column CSV
+of domains or a headerless `Company,Domain` CSV also works. Domains are
+normalized to lowercase hostnames and duplicates are skipped.
+
+Validate rows without starting collection:
+
+```bash
+PYTHONPATH=. python3 -m Intelligence.batch_runner operators.csv --dry-run
+```
+
+## Day 1 baseline — full profile
+
+Run from the repository root with secrets in `.env` or the process
+environment:
+
+```bash
+PYTHONPATH=. python3 -m Intelligence.batch_runner operators.csv \
+  --summary data/batch_day1.json
+```
+
+Defaults are the full pipeline: Scrapy/Playwright capture, DNS/TLS
+infrastructure, all deterministic analyzers, full Exa Deep Search collection and
+DeepSeek summary. Rows run sequentially; a failure or timeout for one domain is
+recorded in the summary and does not stop the remaining operators. Use
+`--start N` and `--limit N` to slice a list for retries.
+
+After the run, check `completed` / `failed` in `data/batch_day1.json`, then
+review each `data/<domain>/analysis/company_intelligence.txt` and the
+`review_queue` in `final_report.json`. Missing API keys are recorded as
+`skipped`; they do not fail the batch.
+
+## Weekly lightweight sweep — Exa Monitors
+
+Create recurring Exa search monitors instead of crawling the websites again.
+Monitors are hosted by Exa and deliver new results to an HTTPS webhook. Each
+operator can have four narrow monitors (or one combined monitor per operator if
+you want a smaller initial footprint):
+
+| Topic | Example query |
+|---|---|
+| News / developments | `"{company}" OR "{domain}" news OR announcement OR "press release"` |
+| Partnerships / suppliers | `"{company}" OR "{domain}" partnership OR integration OR "powered by"` |
+| Job postings / hiring | `"{company}" OR "{domain}" jobs OR careers OR hiring` |
+| Licensing / regulatory | `"{company}" OR "{domain}" gambling OR gaming license OR regulator` |
+
+`POST https://api.exa.ai/monitors` request template:
+
+```bash
+curl -s -X POST "https://api.exa.ai/monitors" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $EXA_API_KEY" \
+  -d '{
+    "name": "pilot-acme.example-licensing",
+    "search": {
+      "query": "\"Acme Casino\" OR \"acme.example\" gambling OR gaming license OR regulator",
+      "numResults": 5,
+      "contents": {"highlights": true}
+    },
+    "trigger": {"type": "interval", "period": "7d"},
+    "webhook": {
+      "url": "https://your-webhook.example.com/exa",
+      "events": ["monitor.run.completed"]
+    }
+  }'
+```
+
+Provision the same four monitors for every row in the operator CSV (set
+`EXA_API_KEY` and `EXA_WEBHOOK_URL` in the environment; do not paste keys into
+committed files):
+
+```python
+import os
+import requests
+from Intelligence.batch_runner import load_operator_rows
+
+api_key = os.environ["EXA_API_KEY"]
+webhook_url = os.environ["EXA_WEBHOOK_URL"]
+topics = {
+    "news": '"{company}" OR "{domain}" news OR announcement OR "press release"',
+    "partnerships": '"{company}" OR "{domain}" partnership OR integration OR "powered by"',
+    "jobs": '"{company}" OR "{domain}" jobs OR careers OR hiring',
+    "licensing": '"{company}" OR "{domain}" gambling OR gaming license OR regulator',
+}
+
+for row in load_operator_rows("operators.csv"):
+    for topic, template in topics.items():
+        payload = {
+            "name": f"pilot-{row['domain']}-{topic}",
+            "search": {
+                "query": template.format(**row),
+                "numResults": 5,
+                "contents": {"highlights": True},
+            },
+            "trigger": {"type": "interval", "period": "7d"},
+            "webhook": {
+                "url": webhook_url,
+                "events": ["monitor.run.completed"],
+            },
+        }
+        response = requests.post(
+            "https://api.exa.ai/monitors",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json=payload,
+            timeout=30,
+        )
+        response.raise_for_status()
+        print(row["domain"], topic, response.json()["id"])
+```
+
+The create response returns `webhookSecret` once. Store it in your secret
+manager for webhook signature verification; do not print or commit it. Verify
+Exa webhook signatures before acting on payloads, and keep monitor output as
+unverified leads until reviewed against the cited sources. Exa schedules a
+`7d` monitor at a consistent point in the interval rather than at the exact
+creation time. See the Exa Monitors quickstart for the current payload and
+signature-verification details: <https://exa.ai/docs/monitors/quickstart>.
+
+## Monthly diff — fresh capture without new Exa spend
+
+```bash
+PYTHONPATH=. python3 -m Intelligence.batch_runner operators.csv \
+  --no-exa --summary data/batch_monthly_$(date +%Y%m).json
+```
+
+This runs Scrapy/Playwright, DNS/TLS, deterministic analysis and DeepSeek
+summary for each operator, while skipping new Exa collection (`--no-exa`). If a
+previous `raw/exa_<domain>.json` exists, the analyzer still projects it into the
+updated report. The fresh iGaming capture produces a history comparison; check
+`stack_changes` in the batch summary for new components, state changes and
+components no longer observed. Add `--no-ai` to save DeepSeek cost on a
+purely deterministic diff pass, or `--no-scrapy --no-exa` to re-analyze
+existing raw captures only.
+
+Example monthly cron entry (create `data/logs/` first; adjust the path):
+
+```cron
+0 3 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. python3 -m Intelligence.batch_runner operators.csv --no-exa --summary data/batch_monthly_$(date +\%Y\%m).json >> data/logs/monthly_batch.log 2>&1
+```
+
+Weekly monitors are scheduled by Exa; no local cron entry is required for
+them. Day 1 full runs are normally triggered once per new operator list.
+
+## Sales pilot feedback loop
+
+Keep the weekly review lightweight and collect feedback from real pilot usage
+for the first 2–4 weeks before committing to a Phase 2 feature. Track completed
+operators, restricted/failed captures, stack changes sales actually acted on,
+weekly monitor leads reviewed, and missing information sales repeatedly asks
+for. Then choose the next feature from observed demand:
+
+- **Contact enrichment** if sales needs named owners/contacts for outreach.
+- **Event/social monitoring** if trigger-based alerts around partnerships,
+  hiring or licensing are driving conversations.
+- **Slack/CRM alerts** if the bottleneck is routing reviewed changes and
+  monitor leads into the sales workflow.
+
+Do not build all three speculatively; use the pilot feedback to pick one Phase 2
+investment.

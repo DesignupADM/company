@@ -6,18 +6,18 @@
 
 The strongest observable fact is often small. A browser received a match tracker. An operator displayed a game with a studio label. A page contains a button for a loyalty widget. Store those facts independently. They can lead to a good discovery question even when the core platform is unknown.
 
-The regression-tested registry contains **271 rules for 138 distinct provider labels**, with 192 distinct links. This expands the prior CRM and platform mappings. Product labels, parent groups and studios can overlap. The count is a research inventory, not a count of detectable deployments.
+The regression-tested registry contains **276 rules for 139 distinct provider labels**, with 193 distinct links. This expands the prior CRM and platform mappings. Product labels, parent groups and studios can overlap. The count is a research inventory, not a count of detectable deployments.
 
 | Evidence family | Rules | What the system can say |
 |---|---:|---|
 | Script URLs | 35 | A documented public client resource was referenced or delivered. |
-| Endpoint/path matches | 85 | A documented API endpoint, bundle filename or branded asset path was delivered. |
+| Endpoint/path matches | 90 | A documented API endpoint, bundle filename or branded asset path was delivered. |
 | Calls, commands, paired configuration, imports and component markup | 19 | Markup or inline code refers to a component. |
 | Game supplier labels | 30 | A named supplier appears in a catalogue context. |
 | Exact game titles | 46 | A title matches a documented game. Treat the title alone as a hint. |
 | Product and vendor credit patterns | 56 | An attribution line names the product or vendor. Check role, brand, market and date. |
 
-The 139 client-side/endpoint rules cover 93 vendor names across scripts, JS bundles, API/path endpoints, inline references and markup. The 56 credit rules cover 31 vendor names, including several with no verified distinctive public web marker in this review. Treat the other provider entries as content or credit evidence. Do not promote every provider label to a network signature without rule-level evidence.
+The 144 client-side/endpoint rules cover 94 vendor names across scripts, JS bundles, API/path endpoints, inline references and markup. The 56 credit rules cover 31 vendor names, including several with no verified distinctive public web marker in this review. Treat the other provider entries as content or credit evidence. Do not promote every provider label to a network signature without rule-level evidence.
 
 ### Source method
 

@@ -4,7 +4,7 @@ Wraps the offline ``stack_evidence`` engine (Promofy-Stack-Kit) and adds the
 pipeline concerns required by the research:
 
   L1  Documented integration matching  - exact public asset / inline JS /
-      component / credit / game-row rules (271 rules, 138 providers).
+      component / credit / game-row rules (276 rules, 139 providers).
   L2  Game catalogue classification    - approved public catalogue rows or one
       reviewed public JSON listing in the HAR (casino scope only).
   L3  Evidence reconciliation          - aggregates by capture/provider/role

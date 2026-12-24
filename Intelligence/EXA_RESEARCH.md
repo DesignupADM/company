@@ -100,7 +100,7 @@ The pipeline stage itself never fails the overall run on Exa errors.
 ## Configuration
 
 Secrets are read from git-ignored `.env` files (project root `.env` then
-`comapny scrapers/.env`; process environment takes precedence because values
+`company_scrapers/.env`; process environment takes precedence because values
 use `os.environ.setdefault`):
 
 ```bash
@@ -132,6 +132,15 @@ data/<domain>/raw/exa_<domain>.json          # bounded raw research artifact
 data/<domain>/analysis/exa_research.json     # derived claims/evidence
 data/<domain>/analysis/final_report.json     # includes "exa_research"
 ```
+
+## Monitors and cadence
+
+For the weekly lightweight sweep, use Exa Monitors (search query + `7d`
+interval + webhook) for company news, partnerships, job postings and licensing
+or regulatory changes instead of re-running Deep Search for every operator.
+Monitor creation payloads, the full Day 1 / weekly / monthly schedule and cron
+examples are documented in `Intelligence/PILOT_CADENCE.md`. Monitor results are
+also external, unverified leads and require source review.
 
 ## Cost and privacy
 

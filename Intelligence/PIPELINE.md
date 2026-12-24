@@ -2,7 +2,7 @@
 
 Stages for each company/domain:
 
-1. **Scrapy collection** — `comapny scrapers/company_scrapers/spiders/company.py`
+1. **Scrapy collection** — `company_scrapers/company_scrapers/spiders/company.py`
    writes HTML/HAR captures to `data/<domain>/raw/`.
    - Per-domain session/Cloudflare handling, sticky Webshare proxy selection and
      rotation, Browserless fallback, and HAR/TXT capture live in the scraper
@@ -26,7 +26,7 @@ Stages for each company/domain:
    `data/<domain>/analysis/<analyzer>.json` and `final_report.json`.
    - L1–L3 iGaming matching remains AI-free.
    - iGaming registry: `Promofy-Stack-Kit/stack_evidence/rules.json`
-     (271 rules / 138 providers at last update). Rules support host assets,
+     (276 rules / 139 providers at last update). Rules support host assets,
      path/endpoint regexes with optional host/host_suffix/host_prefix/method
      constraints, bundle/server-side GTM paths, redirect-chain tracking,
      inline JS, markup, credits, studio labels and game-title hints.
@@ -58,10 +58,10 @@ data/<domain>/
 
 Secrets are git-ignored and should be stored with mode `600`:
 
-- `comapny scrapers/.env` — `WEBSHARE_PROXY_LIST_URL`, optional
+- `company_scrapers/.env` — `WEBSHARE_PROXY_LIST_URL`, optional
   `WEBSHARE_STICKY_PROXIES`, `BROWSERLESS_TOKEN`, `DEEPSEEK_API_KEY`, and
   `EXA_API_KEY` (the AI summary and Exa loaders also read the project root `.env`).
-- `comapny scrapers/.webshare_proxies.json` — cached proxy list downloaded from
+- `company_scrapers/.webshare_proxies.json` — cached proxy list downloaded from
   the configured Webshare URL.
 
 Optional AI variables: `DEEPSEEK_MODEL` (default `deepseek-chat`),
@@ -92,3 +92,23 @@ python3 -m Intelligence.run_pipeline "Company" example.com --no-infra --no-ai
 # Reuse existing Exa raw research without new Exa calls
 python3 -m Intelligence.run_pipeline "Company" example.com --no-scrapy --no-exa
 ```
+
+## Batch runner and pilot cadence
+
+`Intelligence/batch_runner.py` runs `run_pipeline` sequentially over a CSV of
+operators (`company_name,domain`), isolates per-domain failures and writes a
+compact JSON summary:
+
+```bash
+# Day 1 full baseline
+python3 -m Intelligence.batch_runner operators.csv --summary data/batch_day1.json
+
+# Monthly diff: fresh scrape/analysis, reuse existing Exa raw artifact
+python3 -m Intelligence.batch_runner operators.csv --no-exa \
+  --summary data/batch_monthly_$(date +%Y%m).json
+```
+
+Weekly Exa Monitors cover news, partnerships, job postings and licensing
+changes without a local crawl. See `Intelligence/PILOT_CADENCE.md` for the
+schedule, Exa Monitors API payload example, cron configuration and Phase 2
+sales-feedback guidance.

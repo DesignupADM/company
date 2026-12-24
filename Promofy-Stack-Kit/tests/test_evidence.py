@@ -104,6 +104,40 @@ class TestEvidence(unittest.TestCase):
                     self.fail(k)
                 self.assertIn(r["id"], found(html))
 
+    def test_new_host_proxy_and_turnstile_rules(self):
+        def request_event(url, method="GET", mime="text/javascript"):
+            row = event(url, mime=mime)
+            row["request"]["method"] = method
+            return row
+
+        rows = [
+            request_event(
+                "https://4c06.demo.seondfresolver.com/",
+                method="POST",
+                mime="application/json",
+            ),
+            request_event("https://static.ads-twitter.com/partner.js"),
+            request_event("https://analytics.twitter.com/pixel/loader.js"),
+            request_event(
+                "https://www.example-casino.test/app-api/ph/capture",
+                method="POST",
+                mime="application/json",
+            ),
+            request_event("https://fs.example-casino.test/s/fs.js"),
+            request_event("https://fs.example-casino.test/rec/bundle/v2"),
+            request_event(
+                "https://challenges.cloudflare.com/turnstile/v0/g/demo/api.js"
+            ),
+        ]
+        self.assertTrue(
+            {
+                "seon_resolver",
+                "twitter_ads_hosts",
+                "posthog_proxy",
+                "fullstory_first_party_proxy",
+                "cloudflare_turnstile_api",
+            }.issubset(signals(analyze(har=self.save(rows))))
+        )
     def test_repeat_asset(self):
         r = analyze(f'<script src="{OPT}"></script>', self.save([event(), event()]))
         self.assertEqual(len(r["findings"]), 1)

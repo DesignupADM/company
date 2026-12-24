@@ -60,7 +60,7 @@ class AiSummaryTests(unittest.TestCase):
             },
             "igaming_stack": {
                 "schema": "igaming_stack/1",
-                "registry": {"rule_count": 271, "provider_count": 138},
+                "registry": {"rule_count": 276, "provider_count": 139},
                 "coverage": {
                     "captures_total": 1,
                     "completed_captures": 1,
@@ -115,6 +115,79 @@ class AiSummaryTests(unittest.TestCase):
         self.assertEqual(context["infrastructure"]["mail_exchanges"], ["mx.example.com"])
         self.assertTrue(context["infrastructure"]["has_tls"])
         self.assertEqual(context["igaming_stack"]["findings"][0]["provider"], "Google")
+
+    def test_context_cross_links_matched_hosts_and_failed_paths(self):
+        report = {
+            "domain": "thrill.com",
+            "tech_stack": {
+                "detected_technologies": ["fastly", "fastly-bot-protection"],
+                "signals": {
+                    "fastly": [{"source": "har_header", "name": "x-fs-cd"}],
+                    "fastly-bot-protection": [
+                        {"source": "har_url", "marker": "_fs-ch-"}
+                    ],
+                },
+            },
+            "igaming_stack": {
+                "findings": [{
+                    "provider": "BETBY",
+                    "component": "sportsbook",
+                    "state": "redirect_followed",
+                    "signals": [{
+                        "rule": "betby_bt_renderer",
+                        "observations": ["redirect_followed"],
+                    }],
+                }],
+            },
+            "network_summary": {
+                "total_entries": 4,
+                "external_hosts": [
+                    {
+                        "host": "start26.sptpub.com",
+                        "requests": 1,
+                        "status_counts": {"200": 1},
+                        "mime_types": [["text/javascript", 1]],
+                    },
+                    {
+                        "host": "thrill.sptpub.com",
+                        "requests": 1,
+                        "status_counts": {"302": 1},
+                        "mime_types": [["text/html", 1]],
+                    },
+                    {
+                        "host": "fonts.googleapis.com",
+                        "requests": 1,
+                        "status_counts": {"200": 1},
+                        "mime_types": [["text/css", 1]],
+                    },
+                ],
+                "failed_requests": [{
+                    "host": "thrill.com",
+                    "path": "/_fs-ch-1T1wmsGaOgGaSxcX/pat",
+                    "method": "POST",
+                    "status": "401",
+                    "count": 1,
+                }],
+            },
+        }
+        context = build_ai_context(report, company_name="Thrill")
+        network = context["network_observation"]
+        by_host = {row["host"]: row for row in network["external_hosts"]}
+
+        for host in ("start26.sptpub.com", "thrill.sptpub.com"):
+            self.assertEqual(by_host[host]["matched_providers"], ["BETBY"])
+            self.assertEqual(by_host[host]["classification"], "matched")
+        self.assertEqual(
+            by_host["fonts.googleapis.com"]["classification"], "unclassified"
+        )
+        self.assertNotIn("matched_providers", by_host["fonts.googleapis.com"])
+        self.assertEqual(
+            network["matched_hosts"]["thrill.sptpub.com"]["providers"], ["BETBY"]
+        )
+        failed = network["failed_requests"][0]
+        self.assertEqual(
+            failed["matched_technologies"], ["fastly-bot-protection"]
+        )
 
     @patch("requests.post")
     def test_deepseek_request_writes_txt_and_metadata(self, mock_post):

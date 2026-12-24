@@ -14,10 +14,14 @@ import hashlib
 import json
 import logging
 import os
+import re
 import time
+from collections import defaultdict
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
+from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 
@@ -33,12 +37,15 @@ Rules:
 - Preserve evidence strength: treat asset_delivered/reference_only/catalogue_pair/title_hint
   as observed evidence, not proof of a commercial partnership.
 - External hosts in network_observation are passive observations only, not confirmed
-  partners. Describe any remaining unexplained third-party hosts as unclassified
-  observations requiring review, without contradicting or dismissing
-  igaming_stack findings.
+  partners. Hosts or failed requests may include matched_providers or
+  matched_technologies cross-linked from igaming_stack/tech_stack; reconcile them
+  with those sections and never call matched items unclassified or contradictory.
+  Describe only truly unmatched external hosts as unclassified observations
+  requiring review.
 - If network_observation.failed_requests lists a notable failed/aborted endpoint
   (including status -1/0), call it out explicitly in gaps or next actions without
-  inventing a provider for it.
+  inventing a provider. When it carries matched_providers or matched_technologies,
+  cite that correlation instead of treating the endpoint as unexplained.
 - If igaming_stack.excluded_assets contains rules with reasons such as
   asset_not_successful, reconcile them with failed_requests instead of leaving
   the warning unexplained.
@@ -84,7 +91,7 @@ def _load_env_file(env_path: Path) -> None:
 def _load_root_env() -> None:
     """Load DEEPSEEK_* values from git-ignored .env files if present."""
     root = Path(__file__).resolve().parents[1]
-    for env_path in (root / ".env", root / "comapny scrapers" / ".env"):
+    for env_path in (root / ".env", root / "company_scrapers" / ".env"):
         _load_env_file(env_path)
 
 
@@ -103,6 +110,346 @@ def _bounded_headings(headings: Any) -> Dict[str, list]:
         if isinstance(values, list):
             result[key] = [_truncate(str(item), 200) for item in values[:10]]
     return result
+
+
+_REGISTRY_RULES_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "Promofy-Stack-Kit"
+    / "stack_evidence"
+    / "rules.json"
+)
+
+
+@lru_cache(maxsize=1)
+def _load_registry_rules() -> Dict[str, Dict[str, Any]]:
+    """Load the offline rule registry for host/path cross-linking only."""
+    try:
+        raw = json.loads(_REGISTRY_RULES_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(raw, list):
+        return {}
+    return {
+        str(rule.get("id")): rule
+        for rule in raw
+        if isinstance(rule, dict) and rule.get("id")
+    }
+
+
+@lru_cache(maxsize=512)
+def _compile_rule_regex(pattern: str) -> re.Pattern:
+    return re.compile(pattern)
+
+
+def _extract_host(value: Any) -> str:
+    if not isinstance(value, str) or not value.strip():
+        return ""
+    candidate = value.strip()
+    if candidate.startswith("//"):
+        candidate = "https:" + candidate
+    elif "://" not in candidate:
+        return ""
+    try:
+        return (urlsplit(candidate).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return ""
+
+
+def _host_matches_suffix(host: str, suffix: Any) -> bool:
+    if not isinstance(suffix, str):
+        return False
+    normalized = suffix.lower()
+    return bool(normalized) and host.endswith(normalized)
+
+
+def _rule_host_matches(rule: Dict[str, Any], host: str) -> bool:
+    """Return True when a rule constrains and matches this hostname."""
+    if not host:
+        return False
+    kind = rule.get("kind")
+    if kind == "asset":
+        pattern = rule.get("pattern")
+        if not isinstance(pattern, str) or "/" not in pattern:
+            return False
+        rule_host = pattern.split("/", 1)[0].lower().strip(".")
+        return host == rule_host
+    if kind != "path":
+        return False
+    constrained = False
+    rule_host = str(rule.get("host") or "").lower().strip(".")
+    if rule_host:
+        constrained = True
+        if host != rule_host:
+            return False
+    suffix = rule.get("host_suffix")
+    if suffix:
+        constrained = True
+        suffixes = suffix if isinstance(suffix, list) else [suffix]
+        if not any(_host_matches_suffix(host, item) for item in suffixes):
+            return False
+    prefix = rule.get("host_prefix")
+    if prefix:
+        constrained = True
+        prefixes = prefix if isinstance(prefix, list) else [prefix]
+        if not any(host.startswith(str(item).lower()) for item in prefixes):
+            return False
+    return constrained
+
+
+def _asset_pattern_regex(pattern: str) -> re.Pattern:
+    pieces = []
+    for token in pattern.split("/"):
+        pieces.append(
+            {
+                "{segment}": r"[^/\s?#]{1,512}",
+                "{version}": r"[0-9]{1,3}(?:\.[0-9]{1,4}){1,3}",
+            }.get(token, re.escape(token))
+        )
+    return _compile_rule_regex("/".join(pieces))
+
+
+def _rule_request_matches(
+    rule: Dict[str, Any], host: str, path: str, method: str
+) -> bool:
+    """Match a failed request against a registry rule (host + path + method)."""
+    if not host:
+        return False
+    method = (method or "").upper()
+    path = path or "/"
+    kind = rule.get("kind")
+    if kind == "asset":
+        pattern = rule.get("pattern")
+        if not isinstance(pattern, str) or "/" not in pattern:
+            return False
+        if method and method != "GET":
+            return False
+        rule_host = pattern.split("/", 1)[0].lower().strip(".")
+        if host != rule_host:
+            return False
+        try:
+            return _asset_pattern_regex(pattern).fullmatch(path) is not None
+        except re.error:
+            return False
+    if kind != "path":
+        return False
+    rule_host = str(rule.get("host") or "").lower().strip(".")
+    if rule_host and host != rule_host:
+        return False
+    suffix = rule.get("host_suffix")
+    if suffix:
+        suffixes = suffix if isinstance(suffix, list) else [suffix]
+        if not any(_host_matches_suffix(host, item) for item in suffixes):
+            return False
+    prefix = rule.get("host_prefix")
+    if prefix:
+        prefixes = prefix if isinstance(prefix, list) else [prefix]
+        if not any(host.startswith(str(item).lower()) for item in prefixes):
+            return False
+    methods = rule.get("methods") or ["GET"]
+    if method and method not in [str(item).upper() for item in methods]:
+        return False
+    pattern = rule.get("pattern")
+    if not isinstance(pattern, str):
+        return False
+    try:
+        return _compile_rule_regex(pattern).fullmatch(path) is not None
+    except re.error:
+        return False
+
+
+def _igaming_rule_providers(igaming: Any) -> Dict[str, set]:
+    """Map matched registry rule IDs to observed iGaming provider labels."""
+    if not isinstance(igaming, dict):
+        return {}
+    rules = _load_registry_rules()
+    mapping: Dict[str, set] = defaultdict(set)
+    findings: List[Any] = []
+    if isinstance(igaming.get("findings"), list):
+        findings.extend(igaming.get("findings"))
+    for capture in igaming.get("captures") or []:
+        if isinstance(capture, dict) and isinstance(capture.get("findings"), list):
+            findings.extend(capture.get("findings"))
+    for finding in findings:
+        if not isinstance(finding, dict):
+            continue
+        provider = finding.get("provider")
+        if not provider:
+            continue
+        for signal in finding.get("signals") or []:
+            if not isinstance(signal, dict):
+                continue
+            rule_id = signal.get("rule")
+            if rule_id:
+                mapping[str(rule_id)].add(str(provider))
+    excluded = igaming.get("excluded_assets")
+    if isinstance(excluded, dict):
+        for rule_id in excluded:
+            rule = rules.get(str(rule_id))
+            provider = rule.get("provider") if isinstance(rule, dict) else None
+            if provider:
+                mapping[str(rule_id)].add(str(provider))
+    return dict(mapping)
+
+
+def _tech_stack_host_matches(tech: Any) -> Dict[str, set]:
+    """Derive host -> detected technology links without exposing raw signals."""
+    if not isinstance(tech, dict):
+        return {}
+    detected = [
+        str(name)
+        for name in (tech.get("detected_technologies") or [])
+        if isinstance(name, str) and name
+    ]
+    signals = tech.get("signals") if isinstance(tech.get("signals"), dict) else {}
+    patterns: Dict[str, list] = {}
+    try:
+        from Intelligence.analyzers.tech_stack import TECH_FINGERPRINTS
+
+        patterns = TECH_FINGERPRINTS
+    except Exception:  # noqa: BLE001 - cross-linking degrades gracefully
+        patterns = {}
+
+    urls: List[str] = []
+    direct: List[tuple] = []
+    raw_scripts = signals.get("html_scripts")
+    if isinstance(raw_scripts, list):
+        urls.extend(item for item in raw_scripts if isinstance(item, str))
+    for name in detected:
+        entries = signals.get(name)
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            matches = entry.get("matches")
+            if isinstance(matches, list):
+                for item in matches:
+                    if isinstance(item, str):
+                        urls.append(item)
+                        direct.append((name, item))
+
+    host_technologies: Dict[str, set] = defaultdict(set)
+    for name, item in direct:
+        host = _extract_host(item)
+        if host:
+            host_technologies[host].add(name)
+    for item in urls:
+        host = _extract_host(item)
+        if not host:
+            continue
+        for name in detected:
+            for pattern in patterns.get(name, []) or []:
+                try:
+                    if pattern.search(item):
+                        host_technologies[host].add(name)
+                        break
+                except re.error:
+                    continue
+    return dict(host_technologies)
+
+
+def _tech_stack_path_matches(tech: Any, path: str) -> set:
+    if not isinstance(tech, dict) or not path:
+        return set()
+    detected = {
+        str(name)
+        for name in (tech.get("detected_technologies") or [])
+        if isinstance(name, str) and name
+    }
+    if not detected:
+        return set()
+    try:
+        from Intelligence.analyzers.tech_stack import HAR_URL_FINGERPRINTS
+
+        patterns = HAR_URL_FINGERPRINTS
+    except Exception:  # noqa: BLE001
+        return set()
+    matched = set()
+    for name, entries in patterns.items():
+        if name not in detected:
+            continue
+        for _, pattern in entries:
+            try:
+                if pattern.search(path):
+                    matched.add(name)
+                    break
+            except re.error:
+                continue
+    return matched
+
+
+def _cross_link_network(
+    network: Dict[str, Any], igaming: Any, tech: Any
+) -> tuple:
+    """Annotate network hosts/failed requests with already-matched providers."""
+    rules = _load_registry_rules()
+    rule_providers = _igaming_rule_providers(igaming)
+    host_technologies = _tech_stack_host_matches(tech)
+
+    def providers_for_host(host: str) -> List[str]:
+        providers = set()
+        for rule_id, names in rule_providers.items():
+            rule = rules.get(rule_id)
+            if isinstance(rule, dict) and _rule_host_matches(rule, host):
+                providers.update(names)
+        return sorted(providers)
+
+    def providers_for_failed(host: str, path: str, method: str) -> List[str]:
+        providers = set()
+        for rule_id, names in rule_providers.items():
+            rule = rules.get(rule_id)
+            if isinstance(rule, dict) and _rule_request_matches(
+                rule, host, path, method
+            ):
+                providers.update(names)
+        return sorted(providers)
+
+    external_hosts = []
+    matched_hosts: Dict[str, Dict[str, List[str]]] = {}
+    for row in (network.get("external_hosts") or [])[:50]:
+        if not isinstance(row, dict):
+            continue
+        host = str(row.get("host") or "").lower().rstrip(".")
+        providers = providers_for_host(host)
+        technologies = sorted(host_technologies.get(host, set()))
+        projected = {
+            "host": row.get("host"),
+            "requests": row.get("requests"),
+            "status_counts": row.get("status_counts", {}),
+            "mime_types": (row.get("mime_types") or [])[:5],
+        }
+        if providers:
+            projected["matched_providers"] = providers
+        if technologies:
+            projected["matched_technologies"] = technologies
+        projected["classification"] = (
+            "matched" if (providers or technologies) else "unclassified"
+        )
+        if providers or technologies:
+            matched_hosts[str(row.get("host") or "")] = {
+                "providers": providers,
+                "technologies": technologies,
+            }
+        external_hosts.append(projected)
+
+    failed_requests = []
+    for item in (network.get("failed_requests") or [])[:25]:
+        if not isinstance(item, dict):
+            continue
+        host = str(item.get("host") or "").lower().rstrip(".")
+        path = str(item.get("path") or "/")
+        method = str(item.get("method") or "").upper()
+        providers = providers_for_failed(host, path, method)
+        technologies = set(_tech_stack_path_matches(tech, path))
+        technologies.update(host_technologies.get(host, set()))
+        projected = dict(item)
+        if providers:
+            projected["matched_providers"] = providers
+        if technologies:
+            projected["matched_technologies"] = sorted(technologies)
+        failed_requests.append(projected)
+
+    return external_hosts, failed_requests, matched_hosts
 
 
 def _project_dns_infra(dns: Any) -> Dict[str, Any]:
@@ -278,15 +625,11 @@ def build_ai_context(
     json_ld = seo.get("json_ld") if isinstance(seo.get("json_ld"), list) else []
 
     network = report.get("network_summary") if isinstance(report.get("network_summary"), dict) else {}
-    external_hosts = []
-    for row in (network.get("external_hosts") or [])[:50]:
-        if isinstance(row, dict):
-            external_hosts.append({
-                "host": row.get("host"),
-                "requests": row.get("requests"),
-                "status_counts": row.get("status_counts", {}),
-                "mime_types": row.get("mime_types", [])[:5],
-            })
+    external_hosts, failed_requests, matched_hosts = _cross_link_network(
+        network,
+        report.get("igaming_stack"),
+        report.get("tech_stack"),
+    )
 
     context: Dict[str, Any] = {
         "company": {
@@ -316,7 +659,8 @@ def build_ai_context(
             "first_party_host_count": len(network.get("first_party_hosts", []) or []),
             "external_host_count": network.get("external_host_count"),
             "external_hosts": external_hosts,
-            "failed_requests": (network.get("failed_requests") or [])[:25],
+            "matched_hosts": matched_hosts,
+            "failed_requests": failed_requests,
         },
         "igaming_stack": _project_igaming(report.get("igaming_stack")),
         "exa_research": _project_exa_research(report.get("exa_research")),

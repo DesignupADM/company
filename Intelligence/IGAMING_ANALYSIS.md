@@ -2,14 +2,14 @@
 
 This document describes the iGaming analysis flow implemented in
 `Intelligence/analyzers/igaming_stack.py`. Existing Scrapy capture extensions
-in `comapny scrapers/` are unchanged; the persistent generic `company` spider
+in `company_scrapers/` are unchanged; the persistent generic `company` spider
 supplies scoped HTML/HAR captures for the pipeline.
 
 ## Processing Layers
 
 | Layer | What runs | AI calls |
 |---|---|---:|
-| L1 Documented integration matching | `stack_evidence.analyze()` on rendered HTML + HAR metadata (271 rules, 138 providers) | 0 |
+| L1 Documented integration matching | `stack_evidence.analyze()` on rendered HTML + HAR metadata (276 rules, 139 providers) | 0 |
 | L2 Game catalogue classification | DOM supplier/title adapters (casino scope) + reviewed public catalogue rows or one approved public JSON listing in the HAR | 0 |
 | L3 Evidence reconciliation | Aggregates findings by capture/provider/component and compares with the previous snapshot | 0 |
 | L4 Commercial verification | Emits `review_queue` items only; never writes a CRM | 0 |
@@ -106,7 +106,7 @@ Written to `data/<domain>/analysis/`:
 ```json
 {
   "schema": "igaming_stack/1",
-  "registry": {"version": "c670f7c5af363a77", "rule_count": 271, "provider_count": 138},
+  "registry": {"version": "9a63857efd9e51e7", "rule_count": 276, "provider_count": 139},
   "layers": {"L1_documented_integration_matching": {"ai_calls": 0}},
   "findings": [
     {
@@ -180,6 +180,6 @@ Existing analyzer contract (`analyze(raw_dir: Path) -> dict`) is preserved;
 ## Tests
 
 ```bash
-python3 -m unittest discover -s Intelligence/tests -v   # 11 analyzer/pipeline tests
-cd Promofy-Stack-Kit && python -m unittest discover -s tests   # 25 engine tests
+python3 -m unittest discover -s Intelligence/tests -v
+cd Promofy-Stack-Kit && python -m unittest discover -s tests
 ```

@@ -22,7 +22,7 @@ This avoids headless browser unreliability and per-request solver costs.
 ## 📁 Directory Structure
 
 ```
-/home/coder/Company Intelligence/comapny scrapers/
+/home/coder/Company Intelligence/company_scrapers/
 ├── .venv/                    # Python virtual environment
 ├── company_scrapers/         # Scrapy project package
 │   ├── settings.py           # Configuration
@@ -103,7 +103,7 @@ python scripts/export_session.py \
 
 ```bash
 # From local machine
-scp -r ./session_store_data/ user@server_ip:/home/coder/Company\ Intelligence/comapny\ scrapers/
+scp -r ./session_store_data/ user@server_ip:/home/coder/Company\ Intelligence/company_scrapers/
 ```
 
 The session JSON files are pure Python objects — no browser needed on the server.
@@ -150,7 +150,7 @@ Data scraped → item pipeline → output
 ```bash
 crontab -e
 # Add line:
-0 2 * * 0 cd /home/coder/Company\ Intelligence/comapny\ scrapers && \
+0 2 * * 0 cd /home/coder/Company\ Intelligence/company_scrapers && \
     source .venv/bin/activate && \
     python scripts/export_session.py \
         --domain "example.com" \

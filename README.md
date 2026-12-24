@@ -42,10 +42,10 @@ AI model.
 
 ## Architecture
 
-### 1. Scrapy collection — `comapny scrapers/`
+### 1. Scrapy collection — `company_scrapers/`
 
 - Persistent **`company`** spider in
-  `company_scrapers/spiders/company.py`.
+  `company_scrapers/company_scrapers/spiders/company.py`.
   - Accepts `domain`, `company_name`, `start_url`/`url`, `scheme` via spider
     args or settings (`DOMAIN`, `COMPANY_NAME`, `COMPANY_START_URL`, ...).
   - Crawls the homepage plus up to `COMPANY_MAX_SCOPED_PAGES` same-site links
@@ -117,7 +117,7 @@ See `Intelligence/EXA_RESEARCH.md`.
 | `exa_research` | External research directions (management, funding, licenses, company profile), grounded external claims with citations/confidence/evidence state, warnings, limitations and review flags. No raw highlights. |
 
 **Current iGaming registry:** `Promofy-Stack-Kit/stack_evidence/rules.json`
-with **271 rules / 138 providers** (hash `c670f7c5af363a77`). See
+with **276 rules / 139 providers** (hash `9a63857efd9e51e7`). See
 `Intelligence/IGAMING_ANALYSIS.md` and `Promofy-Stack-Kit/` for evidence
 semantics.
 
@@ -127,6 +127,10 @@ semantics.
   SEO summary, detected technologies, DNS/TLS summary, sanitized network
   observations, iGaming findings/provider summary, derived Exa research claims
   and citations, exclusions/warnings and limitations).
+- Cross-links matched external hosts and failed request paths to already
+  matched `igaming_stack` providers and `tech_stack` technologies so the model
+  does not describe matched hosts/endpoints as unclassified; raw URLs, headers
+  and bodies remain excluded.
 - Default model: `deepseek-chat`; optional `DEEPSEEK_MODEL` /
   `DEEPSEEK_API_BASE`.
 - Writes:
@@ -143,6 +147,7 @@ semantics.
 ```text
 Intelligence/
   run_pipeline.py          # orchestrator and CLI
+  batch_runner.py          # sequential CSV batch runner for operator lists
   ai_summary.py            # DeepSeek summary stage
   report_builder.py        # final_report.json assembly
   analyzers/               # tech_stack, dns_infra, seo_content, igaming_stack, network_summary, exa_research
@@ -151,8 +156,9 @@ Intelligence/
   PIPELINE.md
   IGAMING_ANALYSIS.md
   EXA_RESEARCH.md
+  PILOT_CADENCE.md
 
-comapny scrapers/
+company_scrapers/
   company_scrapers/
     spiders/company.py     # persistent company spider
     settings.py            # env loading, proxy list/cache, middleware order
@@ -165,7 +171,7 @@ comapny scrapers/
   README.md
 
 Promofy-Stack-Kit/
-  stack_evidence/rules.json            # canonical 256-rule registry
+  stack_evidence/rules.json            # canonical 276-rule registry
   stack_evidence/detector.py           # evidence engine
   stack_evidence/har.py                # streaming HAR metadata + redirect fields
   Promofy-Stack-Indicators.csv         # generated analyst view
@@ -183,7 +189,7 @@ data/<domain>/
 
 Secrets are kept in git-ignored `.env` files (mode `600`, never committed):
 
-`comapny scrapers/.env` (or project-root `.env` for AI loader):
+`company_scrapers/.env` (or project-root `.env` for AI loader):
 
 ```bash
 WEBSHARE_PROXY_LIST_URL=https://proxy.webshare.io/api/v2/proxy/list/download/...
@@ -205,7 +211,7 @@ EXA_TIMEOUT_SECONDS=120
   Webshare list when needed, and caches proxies in git-ignored
   `.webshare_proxies.json` (mode `600`).
 - `Intelligence/ai_summary.py` loads `.env` from the project root first, then
-  `comapny scrapers/.env`.
+  `company_scrapers/.env`.
 - Never commit `.env`, `.webshare_proxies.json` or raw captures.
 
 ## Usage
@@ -224,6 +230,35 @@ PYTHONPATH=. python3 -m Intelligence.run_pipeline "Company" example.com --no-inf
 PYTHONPATH=. python3 -m Intelligence.run_pipeline "Company" example.com --no-scrapy --no-exa
 ```
 
+### Batch runs
+
+For a pilot CSV of operator domains (for example 20–50 rows), run the full
+pipeline sequentially with per-domain error isolation and a compact JSON
+summary:
+
+```bash
+cat operators.csv
+# company_name,domain
+# Acme Casino,acme.example
+# Beta Sports,beta.example
+
+PYTHONPATH=. python3 -m Intelligence.batch_runner operators.csv \
+  --summary data/batch_day1.json
+
+# Parse rows without running collection
+PYTHONPATH=. python3 -m Intelligence.batch_runner operators.csv --dry-run
+
+# Monthly diff: fresh scrape/analysis without new Exa calls
+PYTHONPATH=. python3 -m Intelligence.batch_runner operators.csv \
+  --no-exa --summary data/batch_monthly_202601.json
+```
+
+The CSV accepts flexible header aliases (`company_name`/`operator`/`company`
+and `domain`/`website`/`url`/`site`), single-column domains, or headerless
+`Company,Domain` rows; domains are normalized and deduplicated. `--start` and
+`--limit` slice the list for retries. See `Intelligence/PILOT_CADENCE.md` for
+the full Day 1 / weekly / monthly pilot schedule.
+
 The pipeline writes:
 
 ```text
@@ -235,6 +270,18 @@ data/<domain>/analysis/company_intelligence.txt   # when DeepSeek key is present
 data/<domain>/analysis/ai_analysis.json
 data/<domain>/analysis/history/igaming_stack/<timestamp>.json
 ```
+
+## Pilot cadence
+
+| Phase | Frequency | Command / mechanism |
+|---|---|---|
+| Day 1 baseline | Once per operator list | `Intelligence.batch_runner` full scrape + Playwright + infra + Exa Deep Search + DeepSeek |
+| Weekly signal sweep | Weekly | Exa Monitors for news, partnerships, job postings and licensing changes delivered to a review webhook |
+| Monthly diff | Monthly | `Intelligence.batch_runner ... --no-exa` fresh Scrapy + Playwright capture and history comparison without new Exa calls |
+
+See `Intelligence/PILOT_CADENCE.md` for the CSV format, Exa Monitors API
+payload example, cron entry and the Phase 2 feedback guidance (choose contact
+enrichment, event/social monitoring or Slack/CRM alerts from real pilot usage).
 
 ## Adding or updating detection rules
 
@@ -265,7 +312,7 @@ python3 -m unittest discover -s Intelligence/tests
 cd Promofy-Stack-Kit && python3 -m unittest discover -s tests
 
 # Scrapy project (spider, middleware, HAR/TXT, session/proxy tests)
-cd "comapny scrapers" && .venv/bin/python -m unittest \
+cd "company_scrapers" && .venv/bin/python -m unittest \
   test_company_spider test_challenges test_session_system test_e2e_scrapy
 ```
 
