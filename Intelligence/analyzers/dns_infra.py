@@ -49,6 +49,10 @@ _MAIL_PROVIDER_HINTS = [
     ("zoho", "Zoho Mail"),
     ("yandex", "Yandex Mail"),
 ]
+_EDGE_PROVIDER_HINTS = [
+    ("151.101.", "Fastly"),
+    ("2a04:4e42:", "Fastly"),
+]
 
 
 def analyze(raw_dir: Path) -> Dict[str, Any]:
@@ -160,6 +164,9 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
         "ip_addresses": all_a,
         "has_aaaa": bool(all_aaaa),
         "ipv6_addresses": all_aaaa,
+        "edge_providers": _provider_hints(
+            all_a + all_aaaa, _EDGE_PROVIDER_HINTS
+        ),
     }
 
     for tls_path in sorted(raw_dir.glob("tls_*.json")):

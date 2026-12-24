@@ -1,10 +1,13 @@
-"""Main pipeline entry point — Orchestrator for the three-stage pipeline.
+"""Main pipeline entry point — orchestrator for the company intelligence flow.
 
 Stage 1 (Trigger/Orchestrator): Receives (company_name, domain) and creates
 the artifact directories.
 
 Stage 2 (Collection): Calls Scrapy via runners.scrapy_runner to populate
 data/<domain>/raw/ with .har, .html, dns_*.json, items_*.json files.
+
+Stage 2b/2c (Metadata): Collects public DNS/TLS metadata and Exa external
+company research into data/<domain>/raw/.
 
 Stage 3 (Analysis): Runs each enabled analyzer module in Intelligence/analyzers/
 against data/<domain>/raw/ and saves per-analyzer results into
@@ -25,9 +28,11 @@ from Intelligence.analyzers import (
     seo_content_analyze,
     igaming_stack_analyze,
     network_summary_analyze,
+    exa_research_analyze,
 )
 from Intelligence.ai_summary import run_ai_summary
 from Intelligence.runners.infra_runner import collect_infrastructure
+from Intelligence.runners.exa_runner import collect_exa_research
 from Intelligence.runners.scrapy_runner import run_scrapy
 from Intelligence.report_builder import build_final_report
 
@@ -40,6 +45,7 @@ DEFAULT_ANALYZERS = [
     "seo_content",
     "igaming_stack",
     "network_summary",
+    "exa_research",
 ]
 
 # ---------------------------------------------------------------------------
@@ -56,8 +62,9 @@ def run_pipeline(
     analysis_dir: Optional[Path] = None,
     collect_infra: bool = True,
     run_ai_analysis: bool = True,
+    collect_exa: bool = True,
 ) -> Dict[str, Any]:
-    """Run the full three-stage pipeline for a single company/domain.
+    """Run the full pipeline for a single company/domain.
 
     Args:
         company_name: Human-readable company name.
@@ -71,6 +78,11 @@ def run_pipeline(
             contains artifacts.
         analysis_dir: Path to data/<domain>/analysis/. Defaults to the
             ``analysis`` sibling directory of ``raw_dir``.
+        collect_infra: If True (default), collects public DNS/TLS metadata.
+        run_ai_analysis: If True (default), runs the DeepSeek summary stage.
+        collect_exa: If True (default), collects Exa external research when
+            the ``exa_research`` analyzer is enabled. Missing EXA_API_KEY
+            records a skipped artifact without failing the pipeline.
 
     Returns:
         The final combined report dict (same as final_report.json contents).
@@ -123,6 +135,26 @@ def run_pipeline(
             infra_collection.get("errors"),
         )
 
+    # Stage 2c: Collect external company research via Exa (API-key gated).
+    if collect_exa and "exa_research" in analyzers:
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        logger.info("Stage 2c: Collecting Exa company research...")
+        try:
+            exa_collection = collect_exa_research(
+                domain,
+                raw_dir,
+                company_name=company_name,
+            )
+            logger.info(
+                "Exa research collection: status=%s reason=%s completed=%s/%s",
+                exa_collection.get("status"),
+                exa_collection.get("reason"),
+                exa_collection.get("directions_completed"),
+                exa_collection.get("directions_requested"),
+            )
+        except Exception as exc:  # noqa: BLE001 - keep pipeline resilient
+            logger.warning("Exa research collection failed (%s)", type(exc).__name__)
+
     # Ensure raw_dir has something to analyze
     if not list(raw_dir.glob("*")):
         logger.warning(
@@ -155,6 +187,10 @@ def run_pipeline(
             elif analyzer_name == "network_summary":
                 result = network_summary_analyze(raw_dir)
                 analyzer_results["network_summary"] = result
+
+            elif analyzer_name == "exa_research":
+                result = exa_research_analyze(raw_dir)
+                analyzer_results["exa_research"] = result
 
             else:
                 logger.warning("Unknown analyzer: %s, skipping", analyzer_name)
@@ -199,13 +235,15 @@ def run_pipeline(
         )
 
     igaming = final_report.get("igaming_stack", {})
+    exa = final_report.get("exa_research", {})
     logger.info(
         "Pipeline complete. Detected tech: %s, DNS infra: %s, SEO title: %s, "
-        "iGaming observations: %d",
+        "iGaming observations: %d, Exa research: %s",
         final_report.get("tech_stack", {}).get("detected_technologies", []),
         final_report.get("dns_infra", {}).get("infra", {}).get("has_mail_exchange", False),
         final_report.get("seo_content", {}).get("page_title", ""),
         len(igaming.get("findings", [])),
+        exa.get("status"),
     )
 
     return final_report
@@ -220,7 +258,7 @@ if __name__ == "__main__":
     import sys
     import argparse
 
-    parser = argparse.ArgumentParser(description="Run the three-stage pipeline")
+    parser = argparse.ArgumentParser(description="Run the company intelligence pipeline")
     parser.add_argument("company_name", help="Human-readable company name")
     parser.add_argument("domain", help="Target domain (e.g. example.com)")
     parser.add_argument(
@@ -237,14 +275,9 @@ if __name__ == "__main__":
             "seo_content",
             "igaming_stack",
             "network_summary",
+            "exa_research",
         ],
-        default=[
-            "tech_stack",
-            "dns_infra",
-            "seo_content",
-            "igaming_stack",
-            "network_summary",
-        ],
+        default=list(DEFAULT_ANALYZERS),
         help="Analyzers to run (default: all)",
     )
     parser.add_argument(
@@ -262,6 +295,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Skip DeepSeek company-intelligence summary",
     )
+    parser.add_argument(
+        "--no-exa",
+        action="store_true",
+        help="Skip Exa external research collection (reuse existing raw artifact if present)",
+    )
 
     args = parser.parse_args()
 
@@ -273,6 +311,7 @@ if __name__ == "__main__":
         run_scrapy_first=not args.no_scrapy,
         collect_infra=not args.no_infra,
         run_ai_analysis=not args.no_ai,
+        collect_exa=not args.no_exa,
     )
 
     print(json.dumps(result, indent=2))

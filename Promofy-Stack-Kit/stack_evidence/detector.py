@@ -286,10 +286,16 @@ class Result:
                     state = "supplier_label"
                 elif types == {"provider_filter"}:
                     state = "filter_label"
+                elif "script_response" in types:
+                    state = "asset_delivered"
+                elif "cache_revalidation" in types:
+                    state = "asset_revalidated"
                 elif "endpoint_response" in types or "endpoint_revalidation" in types:
                     state = "endpoint_observed"
                 elif "redirect_followed" in types:
                     state = "redirect_followed"
+                elif types <= {"script_tag"}:
+                    state = "reference_only"
                 else:
                     state = "title_hint"
             elif "credit" in types:

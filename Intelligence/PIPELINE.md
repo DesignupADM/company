@@ -16,12 +16,17 @@ Stages for each company/domain:
    collects public DNS records via DNS-over-HTTPS (`A`, `AAAA`, `MX`, `TXT`,
    `_dmarc`, `NS`, `CNAME`) and TLS certificate metadata, writing
    `raw/dns_<domain>.json` and `raw/tls_<domain>.json`.
+2b. **External company research** — `Intelligence/runners/exa_runner.py`
+   runs focused Exa Deep Search directions (management, funding, licenses,
+   company_profile) with structured output schemas and field-level grounding,
+   writing bounded `raw/exa_<domain>.json`. Missing `EXA_API_KEY` records
+   `status: "skipped"` / `reason: "missing_api_key"` without network calls.
 3. **Deterministic analysis** — `tech_stack`, `dns_infra`, `seo_content`,
-   `igaming_stack`, and `network_summary` write
+   `igaming_stack`, `network_summary`, and `exa_research` write
    `data/<domain>/analysis/<analyzer>.json` and `final_report.json`.
    - L1–L3 iGaming matching remains AI-free.
    - iGaming registry: `Promofy-Stack-Kit/stack_evidence/rules.json`
-     (269 rules / 137 providers at last update). Rules support host assets,
+     (271 rules / 138 providers at last update). Rules support host assets,
      path/endpoint regexes with optional host/host_suffix/host_prefix/method
      constraints, bundle/server-side GTM paths, redirect-chain tracking,
      inline JS, markup, credits, studio labels and game-title hints.
@@ -30,18 +35,23 @@ Stages for each company/domain:
    - `network_summary` emits only sanitized host-level counts and failed/aborted
      request metadata (no paths for successful requests, queries, headers, or
      bodies).
+   - `exa_research` normalizes Exa directions into per-claim evidence states
+     (`cited_external_claim` / `uncited_external_claim`) with confidence,
+     citations, warnings and review flags; raw highlights are never copied out
+     of `raw/`.
 4. **DeepSeek summary** — `Intelligence/ai_summary.py` sends only a projected,
-   bounded digest of the derived report (no raw HTML/HAR, no noisy signal blobs)
-   to DeepSeek and writes `analysis/company_intelligence.txt` plus
-   `analysis/ai_analysis.json`.
+   bounded digest of the derived report (including derived Exa claims and
+   citations, but no raw highlights) to DeepSeek and writes
+   `analysis/company_intelligence.txt` plus `analysis/ai_analysis.json`.
 
 ## Artifacts
 
 ```text
 data/<domain>/
-  raw/       # HTML, HAR, TXT summaries, DNS/TLS JSON, items JSON
-  analysis/  # per-analyzer JSON, final_report.json, company_intelligence.txt,
-             # ai_analysis.json, history/igaming_stack/*.json
+  raw/       # HTML, HAR, TXT summaries, DNS/TLS JSON, exa_<domain>.json, items JSON
+  analysis/  # per-analyzer JSON (incl. exa_research.json), final_report.json,
+             # company_intelligence.txt, ai_analysis.json,
+             # history/igaming_stack/*.json
 ```
 
 ## Configuration
@@ -49,16 +59,23 @@ data/<domain>/
 Secrets are git-ignored and should be stored with mode `600`:
 
 - `comapny scrapers/.env` — `WEBSHARE_PROXY_LIST_URL`, optional
-  `WEBSHARE_STICKY_PROXIES`, `BROWSERLESS_TOKEN`, and
-  `DEEPSEEK_API_KEY` (the AI summary loader also reads the project root `.env`).
+  `WEBSHARE_STICKY_PROXIES`, `BROWSERLESS_TOKEN`, `DEEPSEEK_API_KEY`, and
+  `EXA_API_KEY` (the AI summary and Exa loaders also read the project root `.env`).
 - `comapny scrapers/.webshare_proxies.json` — cached proxy list downloaded from
   the configured Webshare URL.
 
 Optional AI variables: `DEEPSEEK_MODEL` (default `deepseek-chat`),
 `DEEPSEEK_API_BASE` (default `https://api.deepseek.com`).
 
-If the key is missing, the pipeline still completes and records
+Optional Exa variables: `EXA_API_BASE` (default `https://api.exa.ai`),
+`EXA_SEARCH_TYPE` (default `deep`; supports `deep-lite`, `auto`, ...),
+`EXA_NUM_RESULTS` (default `6`), `EXA_TIMEOUT_SECONDS` (default `120`).
+
+If the DeepSeek key is missing, the pipeline still completes and records
 `status: "skipped"`, `reason: "missing_api_key"` in `ai_analysis.json`.
+If the Exa key is missing, `raw/exa_<domain>.json` records `status: "skipped"`,
+`reason: "missing_api_key"` and `analysis/exa_research.json` propagates the
+skipped status without failing the pipeline.
 
 ## CLI
 
@@ -71,4 +88,7 @@ python3 -m Intelligence.run_pipeline "Company" example.com --no-scrapy
 
 # Optional skips
 python3 -m Intelligence.run_pipeline "Company" example.com --no-infra --no-ai
+
+# Reuse existing Exa raw research without new Exa calls
+python3 -m Intelligence.run_pipeline "Company" example.com --no-scrapy --no-exa
 ```

@@ -3,8 +3,9 @@
 An evidence-first pipeline for researching iGaming operators and their websites:
 
 ```text
-Scrapy collection -> DNS/TLS infrastructure -> deterministic analyzers
-    -> sanitized network summary -> DeepSeek company profile (.txt)
+Scrapy collection -> DNS/TLS infrastructure + Exa company research
+    -> deterministic analyzers -> sanitized network summary
+    -> DeepSeek company profile (.txt)
 ```
 
 The system is designed to answer **what technologies and vendors are publicly
@@ -82,6 +83,28 @@ The `dns_infra` analyzer summarizes mail providers (e.g. Microsoft 365),
 nameserver/DNS providers, IP addresses, SPF/DMARC and TLS posture. Collection
 errors are isolated so the rest of the pipeline still runs.
 
+### 2b. External company research (Exa) — `Intelligence/runners/exa_runner.py`
+
+Runs four focused Exa Deep Search directions around the company name and
+domain using structured output schemas and field-level grounding:
+
+- **management** — founders, executives, board members, owners and key managers
+- **funding** — funding rounds, investors, ownership and financial disclosures
+- **licenses** — gambling/gaming/financial licenses, registrations and regulators
+- **company_profile** — legal entity, registration, HQ, brands, markets and news
+
+Results are bounded and written to `raw/exa_<domain>.json` (per-direction
+status, result metadata, bounded highlights, structured content and grounding).
+API keys are never stored. `EXA_SEARCH_TYPE` defaults to `deep`; only bounded
+highlights are requested (no page text). If `EXA_API_KEY` is missing, the stage
+writes `status: "skipped"`, `reason: "missing_api_key"` without network calls.
+The `exa_research` analyzer converts the artifact into cited external claims
+(`analysis/exa_research.json`): each grounded field is tagged
+`cited_external_claim` or `uncited_external_claim`, keeps its `low` / `medium` /
+`high` / `unknown` confidence and is marked `review_required`. Raw highlights
+stay under `raw/` and are excluded from derived analysis and the AI digest.
+See `Intelligence/EXA_RESEARCH.md`.
+
 ### 3. Deterministic analyzers — `Intelligence/analyzers/`
 
 | Analyzer | Output |
@@ -91,9 +114,10 @@ errors are isolated so the rest of the pipeline still runs.
 | `seo_content` | Page titles, headings, meta tags, Open Graph, Twitter cards and JSON-LD. |
 | `igaming_stack` | Promofy evidence engine results: findings, provider summary, evidence states, review queue, history comparison and warnings. |
 | `network_summary` | Sanitized host-level counts, status/MIME distribution, aborted count and failed/aborted request paths. No successful URL paths, query strings, headers or bodies. |
+| `exa_research` | External research directions (management, funding, licenses, company profile), grounded external claims with citations/confidence/evidence state, warnings, limitations and review flags. No raw highlights. |
 
 **Current iGaming registry:** `Promofy-Stack-Kit/stack_evidence/rules.json`
-with **269 rules / 137 providers** (hash `62153da302479ba7`). See
+with **271 rules / 138 providers** (hash `c670f7c5af363a77`). See
 `Intelligence/IGAMING_ANALYSIS.md` and `Promofy-Stack-Kit/` for evidence
 semantics.
 
@@ -101,14 +125,15 @@ semantics.
 
 - Sends only a projected digest of the final derived report (company/domain,
   SEO summary, detected technologies, DNS/TLS summary, sanitized network
-  observations, iGaming findings/provider summary, exclusions/warnings and
-  limitations).
+  observations, iGaming findings/provider summary, derived Exa research claims
+  and citations, exclusions/warnings and limitations).
 - Default model: `deepseek-chat`; optional `DEEPSEEK_MODEL` /
   `DEEPSEEK_API_BASE`.
 - Writes:
   - `analysis/company_intelligence.txt` — structured plain-text profile with
     sections: Company Snapshot, Website and SEO, Technology Stack, iGaming Stack
-    Evidence, Infrastructure, Evidence Gaps and Limitations, Review Next Actions.
+    Evidence, External Research (Exa), Infrastructure, Evidence Gaps and
+    Limitations, Review Next Actions.
   - `analysis/ai_analysis.json` — provider/model/status/usage/input digest.
 - If `DEEPSEEK_API_KEY` is missing, the pipeline completes and records
   `status: "skipped"`, `reason: "missing_api_key"`; it does not fail.
@@ -120,11 +145,12 @@ Intelligence/
   run_pipeline.py          # orchestrator and CLI
   ai_summary.py            # DeepSeek summary stage
   report_builder.py        # final_report.json assembly
-  analyzers/               # tech_stack, dns_infra, seo_content, igaming_stack, network_summary
-  runners/                 # scrapy_runner.py, infra_runner.py
+  analyzers/               # tech_stack, dns_infra, seo_content, igaming_stack, network_summary, exa_research
+  runners/                 # scrapy_runner.py, infra_runner.py, exa_runner.py
   tests/
   PIPELINE.md
   IGAMING_ANALYSIS.md
+  EXA_RESEARCH.md
 
 comapny scrapers/
   company_scrapers/
@@ -148,7 +174,7 @@ Promofy-Stack-Kit/
   Promofy-Detection-Guide.md
 
 data/<domain>/
-  raw/       # HTML, HAR, network.txt, DNS/TLS JSON, items JSON
+  raw/       # HTML, HAR, network.txt, DNS/TLS JSON, Exa research JSON, items JSON
   analysis/  # per-analyzer JSON, final_report.json, company_intelligence.txt,
              # ai_analysis.json, history/igaming_stack/*.json
 ```
@@ -163,9 +189,14 @@ Secrets are kept in git-ignored `.env` files (mode `600`, never committed):
 WEBSHARE_PROXY_LIST_URL=https://proxy.webshare.io/api/v2/proxy/list/download/...
 BROWSERLESS_TOKEN=...
 DEEPSEEK_API_KEY=...
+EXA_API_KEY=...
 # optional:
 DEEPSEEK_MODEL=deepseek-chat
 DEEPSEEK_API_BASE=https://api.deepseek.com
+EXA_API_BASE=https://api.exa.ai
+EXA_SEARCH_TYPE=deep            # deep-lite | deep | auto | ...
+EXA_NUM_RESULTS=6
+EXA_TIMEOUT_SECONDS=120
 # optional direct proxy override:
 # WEBSHARE_STICKY_PROXIES=http://user:pass@ip:port,...
 ```
@@ -188,12 +219,17 @@ PYTHONPATH=. python3 -m Intelligence.run_pipeline "Company Name" example.com --n
 
 # Skip optional stages
 PYTHONPATH=. python3 -m Intelligence.run_pipeline "Company" example.com --no-infra --no-ai
+
+# Reuse existing Exa raw research (skip new paid Exa calls)
+PYTHONPATH=. python3 -m Intelligence.run_pipeline "Company" example.com --no-scrapy --no-exa
 ```
 
 The pipeline writes:
 
 ```text
 data/<domain>/analysis/<analyzer>.json
+data/<domain>/raw/exa_<domain>.json              # Exa raw research artifact
+data/<domain>/analysis/exa_research.json         # normalized external claims
 data/<domain>/analysis/final_report.json
 data/<domain>/analysis/company_intelligence.txt   # when DeepSeek key is present
 data/<domain>/analysis/ai_analysis.json
@@ -249,3 +285,8 @@ cd "comapny scrapers" && .venv/bin/python -m unittest \
   intentionally weaker than delivered script assets.
 - Historical comparison only compares comparable completed, non-restricted
   captures; missing components never count as automatic churn.
+- Exa research is third-party web research, not primary verification: every
+  claim keeps its citations/confidence and is flagged for review. Missing
+  `EXA_API_KEY`, provider errors and partial direction failures are recorded
+  explicitly and do not fail the pipeline. Raw page highlights stay in `raw/`
+  and are never sent to the AI summary stage.

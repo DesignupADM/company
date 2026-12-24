@@ -21,11 +21,20 @@ TECH_FINGERPRINTS: Dict[str, List[re.Pattern]] = {
     "nginx": [re.compile(r"nginx", re.I), re.compile(r"^nginx/$", re.I)],
     "iis": [re.compile(r"Microsoft-IIS", re.I), re.compile(r"^IIS$", re.I)],
     "cloudflare": [re.compile(r"cloudflare", re.I), re.compile(r"cf-ray", re.I)],
+    "fastly": [
+        re.compile(r"^x-fs-cd$", re.I),
+        re.compile(r"^x-fastly-", re.I),
+        re.compile(r"^fastly$", re.I),
+    ],
     "varnish": [re.compile(r"varnish", re.I)],
 
     # Frameworks
     "react": [re.compile(r"react", re.I), re.compile(r"__reactProps__", re.I), re.compile(r"__NEXT_DATA__", re.I)],
     "nextjs": [re.compile(r"next.js", re.I), re.compile(r"_next/", re.I), re.compile(r"next-data:", re.I)],
+    "sveltekit": [
+        re.compile(r"/_app/immutable/", re.I),
+        re.compile(r"\b__sveltekit\b", re.I),
+    ],
     "vue": [re.compile(r"vue", re.I), re.compile(r"__vue__", re.I)],
     "angular": [re.compile(r"angular", re.I), re.compile(r"ng-version", re.I)],
     "django": [re.compile(r"Django", re.I), re.compile(r"csrftoken", re.I), re.compile(r"django/", re.I)],
@@ -71,6 +80,13 @@ HTML_MARKER_PATTERNS: Dict[str, List[re.Pattern]] = {
     "vue": [
         re.compile(r"\bdata-v-[0-9a-f]{6,}", re.I),
     ],
+    "sveltekit": [
+        re.compile(r"/_app/immutable/", re.I),
+        re.compile(r"\b__sveltekit\b", re.I),
+    ],
+    "fastly-bot-protection": [
+        re.compile(r"/_fs-ch-[a-z0-9]+/", re.I),
+    ],
 }
 
 # Request-path fingerprints extracted from HAR URLs without storing raw URLs.
@@ -102,7 +118,36 @@ HAR_URL_FINGERPRINTS: Dict[str, List[tuple]] = {
     "web-vitals": [
         ("web-vitals", re.compile(r"web-vitals", re.I)),
     ],
+    "sveltekit": [
+        ("_app/immutable/", re.compile(r"/_app/immutable/", re.I)),
+    ],
+    "fastly-bot-protection": [
+        ("_fs-ch-", re.compile(r"/_fs-ch-", re.I)),
+    ],
 }
+
+# Fastly edge anycast ranges observed for the origin (A / AAAA answers).
+FASTLY_IP_PREFIXES = ("151.101.", "2a04:4e42:")
+
+
+def _har_server_ips(har_data: Any) -> List[str]:
+    if not isinstance(har_data, dict):
+        return []
+    log = har_data.get("log")
+    if isinstance(log, dict) and isinstance(log.get("entries"), list):
+        entries = log["entries"]
+    elif "request" in har_data or "response" in har_data:
+        entries = [har_data]
+    else:
+        entries = []
+    ips: List[str] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        ip = entry.get("serverIPAddress")
+        if isinstance(ip, str) and ip:
+            ips.append(ip)
+    return ips
 
 
 def _har_request_urls(har_data: Any) -> List[str]:
@@ -282,6 +327,16 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
                         entries = results["signals"].setdefault(tech, [])
                         if marker not in entries:
                             entries.append(marker)
+            for address in _har_server_ips(har_data):
+                lowered = address.lower()
+                if not any(lowered.startswith(prefix) for prefix in FASTLY_IP_PREFIXES):
+                    continue
+                if "fastly" not in results["detected_technologies"]:
+                    results["detected_technologies"].append("fastly")
+                marker = {"source": "har_server_ip", "marker": "fastly_ip_range"}
+                entries = results["signals"].setdefault("fastly", [])
+                if marker not in entries:
+                    entries.append(marker)
         except Exception as e:
             results["signals"]["har_error"] = str(e)
 

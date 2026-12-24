@@ -59,10 +59,25 @@ class DnsInfraTests(unittest.TestCase):
         self.assertTrue(infra["has_spf"])
         self.assertTrue(infra["has_dmarc"])
         self.assertIn("Cloudflare", infra["dns_providers"])
+        self.assertEqual(infra["edge_providers"], [])
         self.assertEqual(infra["cname_targets"], ["edge.example.net"])
         self.assertTrue(infra["has_tls"])
         self.assertEqual(infra["tls"]["protocol"], "TLSv1.3")
         self.assertIn("tls_example.com", result["tls"])
+
+    def test_fastly_edge_ip_ranges_are_classified(self):
+        (self.raw / "dns_example.com.json").write_text(
+            json.dumps({
+                "domain": "example.com",
+                "Records": [
+                    {"Type": "A", "Rdata": {"IP": "151.101.65.242"}},
+                    {"Type": "AAAA", "Rdata": {"IP": "2a04:4e42:600::498"}},
+                ],
+            }),
+            encoding="utf-8",
+        )
+        result = dns_infra_analyze(self.raw)
+        self.assertEqual(result["infra"]["edge_providers"], ["Fastly"])
 
     @patch("Intelligence.runners.infra_runner._doh_answers")
     def test_collect_dns_writes_expected_shape(self, mock_answers):

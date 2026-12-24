@@ -9,7 +9,7 @@ supplies scoped HTML/HAR captures for the pipeline.
 
 | Layer | What runs | AI calls |
 |---|---|---:|
-| L1 Documented integration matching | `stack_evidence.analyze()` on rendered HTML + HAR metadata (269 rules, 137 providers) | 0 |
+| L1 Documented integration matching | `stack_evidence.analyze()` on rendered HTML + HAR metadata (271 rules, 138 providers) | 0 |
 | L2 Game catalogue classification | DOM supplier/title adapters (casino scope) + reviewed public catalogue rows or one approved public JSON listing in the HAR | 0 |
 | L3 Evidence reconciliation | Aggregates findings by capture/provider/component and compares with the previous snapshot | 0 |
 | L4 Commercial verification | Emits `review_queue` items only; never writes a CRM | 0 |
@@ -106,7 +106,7 @@ Written to `data/<domain>/analysis/`:
 ```json
 {
   "schema": "igaming_stack/1",
-  "registry": {"version": "62153da302479ba7", "rule_count": 269, "provider_count": 137},
+  "registry": {"version": "c670f7c5af363a77", "rule_count": 271, "provider_count": 138},
   "layers": {"L1_documented_integration_matching": {"ai_calls": 0}},
   "findings": [
     {

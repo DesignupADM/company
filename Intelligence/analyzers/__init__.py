@@ -7,6 +7,7 @@ from .dns_infra import analyze as dns_infra_analyze
 from .seo_content import analyze as seo_content_analyze
 from .igaming_stack import analyze as igaming_stack_analyze
 from .network_summary import analyze as network_summary_analyze
+from .exa_research import analyze as exa_research_analyze
 
 __all__ = [
     "BaseAnalyzer",
@@ -15,4 +16,5 @@ __all__ = [
     "seo_content_analyze",
     "igaming_stack_analyze",
     "network_summary_analyze",
+    "exa_research_analyze",
 ]

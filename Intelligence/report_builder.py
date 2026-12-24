@@ -8,6 +8,7 @@ Expected analyzer output format (each returns a dict from analyze(raw_dir)):
   - dns_infra:      {"records": {...}, "infra": {...}}
   - seo_content:    {"page_title": str, "headings": {...}, "meta": {...}, ...}
   - igaming_stack:  {"findings": [...], "provider_summary": {...}, ...}
+  - exa_research:   {"status": str, "directions": {...}, "summary": {...}}
 """
 import json
 import logging
@@ -41,6 +42,7 @@ def build_final_report(
         "seo_content": {},
         "igaming_stack": {},
         "network_summary": {},
+        "exa_research": {},
         "ai_analysis": {},
         "metadata": {
             "analyzers_run": list(analyzer_results.keys()),
@@ -76,6 +78,9 @@ def build_final_report(
 
     if "network_summary" in analyzer_results:
         report["network_summary"] = analyzer_results["network_summary"]
+
+    if "exa_research" in analyzer_results:
+        report["exa_research"] = analyzer_results["exa_research"]
 
     if "ai_analysis" in analyzer_results:
         report["ai_analysis"] = analyzer_results["ai_analysis"]

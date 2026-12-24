@@ -2829,6 +2829,34 @@
     "limit": "LottieLab animation asset; frontend media/tooling reference only."
   },
   {
+    "id": "betby_bt_renderer",
+    "provider": "BETBY",
+    "role": "sportsbook",
+    "kind": "path",
+    "host_suffix": ".sptpub.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/bt-renderer\\.min\\.js$",
+    "sample": "https://thrill.sptpub.com/bt-renderer.min.js",
+    "source": "https://betby.com/",
+    "limit": "BETBY white-label sportsbook renderer asset; client-side sportsbook UI fingerprint only, not proof of PAM, odds feed or a commercial relationship."
+  },
+  {
+    "id": "thrill_originals_loader",
+    "provider": "Thrill Originals",
+    "role": "game_content",
+    "kind": "path",
+    "host": "cdn.originals.thrill-games.com",
+    "methods": [
+      "GET"
+    ],
+    "pattern": "(?i)^/v[0-9]{1,3}(?:\\.[0-9]{1,4})+/game-loader\\.js$",
+    "sample": "https://cdn.originals.thrill-games.com/v1.1.0/game-loader.js",
+    "source": "https://cdn.originals.thrill-games.com/v1.1.0/game-loader.js",
+    "limit": "First-party Thrill Originals game loader asset; in-house game-content loader reference only, not a third-party supplier relationship."
+  },
+  {
     "id": "thrilltech_jackpot",
     "provider": "ThrillTech",
     "role": "jackpot_provider",

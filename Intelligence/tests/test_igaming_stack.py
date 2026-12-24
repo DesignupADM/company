@@ -59,10 +59,97 @@ class IgamingStackAnalyzerTests(unittest.TestCase):
         )
         self.assertEqual(result["evidence_state_counts"]["catalogue_pair"], 3)
         self.assertEqual(result["excluded_assets"], {"fast_track": ["asset_not_successful"]})
-        self.assertEqual(result["registry"]["rule_count"], 269)
-        self.assertEqual(result["registry"]["provider_count"], 137)
+        self.assertEqual(result["registry"]["rule_count"], 271)
+        self.assertEqual(result["registry"]["provider_count"], 138)
         self.assertEqual(result["history"]["baseline"], True)
         self.assertEqual(result["layers"]["L4_commercial_verification"]["ai_calls"], 0)
+
+    def test_thrill_betby_and_originals_loader_rules(self):
+        har = {
+            "log": {
+                "entries": [
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": "https://thrill.sptpub.com/bt-renderer.min.js",
+                        },
+                        "response": {
+                            "status": 302,
+                            "redirectURL": "https://start26.sptpub.com/bt-renderer.min.js",
+                            "content": {"mimeType": "text/html"},
+                        },
+                    },
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": "https://start26.sptpub.com/bt-renderer.min.js",
+                        },
+                        "response": {
+                            "status": 200,
+                            "content": {"mimeType": "text/javascript"},
+                        },
+                    },
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": "https://cdn.originals.thrill-games.com/v1.1.0/game-loader.js",
+                        },
+                        "response": {
+                            "status": 200,
+                            "content": {"mimeType": "text/javascript"},
+                        },
+                    },
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": "https://cdn.originals.thrill-games.com/v1.1.0/assets/chunk.js",
+                        },
+                        "response": {
+                            "status": 200,
+                            "content": {"mimeType": "text/javascript"},
+                        },
+                    },
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": "https://evilsptpub.com/bt-renderer.min.js",
+                        },
+                        "response": {
+                            "status": 200,
+                            "content": {"mimeType": "text/javascript"},
+                        },
+                    },
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": "https://cdn.originals.thrill-games.com.evil.test/v1.1.0/game-loader.js",
+                        },
+                        "response": {
+                            "status": 200,
+                            "content": {"mimeType": "text/javascript"},
+                        },
+                    },
+                ]
+            }
+        }
+        (self.raw / "network_example.com.har").write_text(
+            json.dumps(har), encoding="utf-8"
+        )
+        result = igaming_stack_analyze(self.raw)
+        by_provider = {f["provider"]: f for f in result["findings"]}
+        self.assertEqual(set(by_provider), {"BETBY", "Thrill Originals"})
+        betby = by_provider["BETBY"]
+        self.assertEqual(betby["component"], "sportsbook")
+        self.assertEqual(betby["state"], "redirect_followed")
+        self.assertEqual(
+            [s["rule"] for s in betby["signals"]], ["betby_bt_renderer"]
+        )
+        originals = by_provider["Thrill Originals"]
+        self.assertEqual(originals["component"], "game_content")
+        self.assertEqual(originals["state"], "asset_delivered")
+        self.assertEqual(
+            [s["rule"] for s in originals["signals"]], ["thrill_originals_loader"]
+        )
 
     def test_scope_inference_from_filename_and_network_capture(self):
         (self.raw / "network_example.com.html").write_text(

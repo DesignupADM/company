@@ -60,7 +60,7 @@ class AiSummaryTests(unittest.TestCase):
             },
             "igaming_stack": {
                 "schema": "igaming_stack/1",
-                "registry": {"rule_count": 269, "provider_count": 137},
+                "registry": {"rule_count": 271, "provider_count": 138},
                 "coverage": {
                     "captures_total": 1,
                     "completed_captures": 1,

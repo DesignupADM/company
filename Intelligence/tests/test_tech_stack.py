@@ -106,6 +106,61 @@ class TechStackAnalyzerTests(unittest.TestCase):
             self.assertIn(tech, result["detected_technologies"])
         self.assertNotIn("SECRET", json.dumps(result["signals"]))
 
+    def test_sveltekit_and_fastly_fingerprints(self):
+        har = {
+            "log": {
+                "entries": [
+                    {
+                        "serverIPAddress": "151.101.1.242",
+                        "request": {
+                            "method": "GET",
+                            "url": "https://example.com/_app/immutable/entry/start.abc.js",
+                        },
+                        "response": {
+                            "status": 200,
+                            "headers": [
+                                {"name": "x-fs-cd", "value": "token"},
+                            ],
+                            "content": {"mimeType": "text/javascript"},
+                        },
+                    },
+                    {
+                        "serverIPAddress": "2a04:4e42::498",
+                        "request": {
+                            "method": "GET",
+                            "url": "https://example.com/_fs-ch-1T1wms/challenge.js",
+                        },
+                        "response": {
+                            "status": 200,
+                            "content": {"mimeType": "text/javascript"},
+                        },
+                    },
+                ]
+            }
+        }
+        (self.raw / "network_example.com.har").write_text(
+            json.dumps(har), encoding="utf-8"
+        )
+        (self.raw / "network_example.com.html").write_text(
+            '<html><head><link rel="stylesheet" href="/_app/immutable/assets/0.css">'
+            '</head><body><script src="/_fs-ch-1T1wms/challenge.js"></script>'
+            "</body></html>",
+            encoding="utf-8",
+        )
+        result = tech_stack_analyze(self.raw)
+        detected = result["detected_technologies"]
+        self.assertIn("sveltekit", detected)
+        self.assertIn("fastly", detected)
+        self.assertIn("fastly-bot-protection", detected)
+        self.assertIn("har_header", [s.get("source") for s in result["signals"]["fastly"]])
+        self.assertIn("har_server_ip", [s.get("source") for s in result["signals"]["fastly"]])
+        self.assertIn("har_url", [s.get("source") for s in result["signals"]["sveltekit"]])
+        self.assertIn(
+            {"source": "har_url", "marker": "_fs-ch-"},
+            result["signals"]["fastly-bot-protection"],
+        )
+        self.assertNotIn("example.com", json.dumps(result["signals"]["fastly"]))
+
 
 if __name__ == "__main__":
     unittest.main()
