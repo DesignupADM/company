@@ -68,7 +68,8 @@ and access-restricted pages are skipped.
 |---|---|---|
 | UKGC | Official daily ZIP of CSV datasets | Full domain/business/licence/trading-name join |
 | MGA | Official JS register via optional Playwright | Pure parser for result-card rows; search suggestion required to avoid unfiltered results |
-| Curaçao CGA | Official registry PDF | Requires optional PDF text extractor (`pypdf`, `pdfminer` or `pdftotext`); reports `pdf_parser_unavailable` otherwise |
+| Curaçao CGA | Official registry PDFs | Full register scraper (`Intelligence.regulatory.curacao_register`) discovers dated online/enforcement/land-based/certificate PDFs; per-domain adapter requires optional PDF text extractor (`pypdf`, `pdfminer` or `pdftotext`) and reports `pdf_parser_unavailable` otherwise |
+| Kahnawà:ke KGC | Official HTML pages + public WordPress REST API | Full register scraper (`Intelligence.regulatory.kahnawake_register`) preserves IGL/CPA/KPL/CSPA/LDSA categories, CPA operator/URL rows, unlicensed URLs, land-based licensees and all notices; matches permit notices conservatively and flags conflicts for review |
 | Anjouan Gaming | Official public register page embedded JSON | Domain/company matching |
 | Estonia EMTA | Official HTML legal operator tables | Handles rowspan/colspan tables; licence numbers live in MTR link |
 

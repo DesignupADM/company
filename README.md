@@ -181,7 +181,7 @@ Intelligence/
     operator_benchmark.json
   analyzers/               # tech_stack, dns_infra, seo_content, igaming_stack,
                            # contextual_evidence, regulatory, network_summary, exa_research
-  regulatory/              # official adapters (UKGC, MGA, Curaçao, Anjouan, Estonia) + routing/statuses
+  regulatory/              # official adapters (UKGC, MGA, Curaçao, Kahnawà:ke, Anjouan, Estonia) + routing/statuses
   runners/                 # scrapy_runner.py, infra_runner.py, exa_runner.py, regulatory_runner.py
   tests/
   PIPELINE.md
@@ -281,7 +281,115 @@ PYTHONPATH=. python3 -m Intelligence.runners.regulatory_runner casumo.com \
 PYTHONPATH=. python3 -m Intelligence.benchmark \
   --dataset Intelligence/benchmarks/operator_benchmark.json \
   --reports-root data --output data/benchmark_results.json
+
+# Scrape the full UKGC business-licence register into a dated local snapshot
+# (JSON + TXT + manifest under data/regulatory/ukgc/)
+PYTHONPATH=. python3 -m Intelligence.regulatory.ukgc_register
+
+# Same flow offline from a saved ZIP or into a custom output root
+PYTHONPATH=. python3 -m Intelligence.regulatory.ukgc_register \
+  --zip-path ukgc-business-licence-data.zip --output-root data/regulatory/ukgc
+
+# Scrape the full MGA licensee register, Dynamic Seal verification pages and
+# enforcement register into a dated local snapshot (JSON + TXT + manifest
+# under data/regulatory/mga/). Live fetching needs Playwright from
+# company_scrapers/.venv and requests verification pages sequentially.
+PYTHONPATH=. company_scrapers/.venv/bin/python -m Intelligence.regulatory.mga_register \
+  --request-delay 1.2
+
+# Optional resumable verification-page cache, or offline from a saved payload
+PYTHONPATH=. company_scrapers/.venv/bin/python -m Intelligence.regulatory.mga_register \
+  --verification-cache /path/to/verification-html-cache
+PYTHONPATH=. python3 -m Intelligence.regulatory.mga_register \
+  --payload-path mga-payload.json --output-root data/regulatory/mga
+
+# Scrape the full Curaçao Gaming Authority (CGA) register PDFs into a dated
+# local snapshot (JSON + TXT + manifest under data/regulatory/curacao/).
+# Live PDF extraction needs pypdf from company_scrapers/.venv; the four dated
+# PDF links are rediscovered from the official CGA register page each refresh.
+PYTHONPATH=. company_scrapers/.venv/bin/python -m Intelligence.regulatory.curacao_register \
+  --request-delay 1.0
+
+# Offline from a saved payload with pre-extracted PDF text (no pypdf needed)
+PYTHONPATH=. python3 -m Intelligence.regulatory.curacao_register \
+  --payload-path curacao-payload.json --output-root data/regulatory/curacao
+
+# Scrape the Kahnawà:ke Gaming Commission (KGC) interactive permit holders,
+# unlicensed URL alerts, land-based licensees, Logo Certificate Program page
+# and every WordPress notice into a dated local snapshot (JSON + TXT +
+# manifest under data/regulatory/kahnawake/). Uses only the Python standard
+# library; requests are sequential with HTTP 429 retry/backoff.
+PYTHONPATH=. python3 -m Intelligence.regulatory.kahnawake_register \
+  --request-delay 1.0
+
+# Offline from a saved payload
+PYTHONPATH=. python3 -m Intelligence.regulatory.kahnawake_register \
+  --payload-path kahnawake-payload.json --output-root data/regulatory/kahnawake
 ```
+
+The UKGC scraper follows `igaming-licence-sources.md`: it joins businesses,
+licences, activities, trading names, domains and addresses by Account Number,
+preserves white-label domain flags, validates against the previous snapshot
+(unusual drops fail without replacing `latest.json`), and updates the
+observation time without duplicating records when the download is unchanged.
+
+The MGA scraper renders the JavaScript licensee register and joins each
+company's authorisation cards by company GUID, then reads its official Dynamic
+Seal verification page for exact licences, status, website URLs (domains kept
+at licensee level with raw/host/stripped-domain/path), game types, service
+providers, verticals, ADRs and optional sandbox participation. Enforcement
+notices preserve the full register wording and are linked conservatively by
+explicit registration, authorisation or licence number; they do not override
+current register status. Content hashes cover canonical parsed data (not
+dynamic Cloudflare tokens), so identical reads update `last_observed_at` and
+`observation_count` without duplicating snapshots. Verification pages are
+requested sequentially with backoff on HTTP 429; a challenge, partial fetch or
+validation failure leaves the previous published snapshot intact and is
+recorded under `failed/`.
+
+The Curaçao scraper follows the CW direction in `igaming-licence-sources.md`:
+it reads the official CGA register page, discovers the current dated online
+gaming, enforcement, land-based and Article 5.17 LOK certificate-holder PDFs,
+and downloads them sequentially with HTTP 429 retry/backoff. Online gaming and
+enforcement PDFs are required; missing optional land-based or certificate PDFs
+are recorded as warnings. Online rows preserve every published row (including
+duplicate licence numbers across renewal/status rows), company registration
+numbers, B2B/B2C type, issue/expiry dates and the full status wording in
+`status_text` (for example `Assessment in progress`, administrative-appeal
+wording, revocation qualifiers and blank statuses kept as `unspecified`).
+Enforcement entries preserve full wording and are matched conservatively by
+explicit licence number, falling back to company registration number only for
+online licences; conflicts (licence/name/registration/status/effective-date
+mismatches and dates outside the issued/expiry period) are flagged for review
+and never override register status. The register PDFs publish no domains, so
+domains are never inferred: the index records an explicit domain-absent status
+and requires separate certificate evidence before linking a domain (the
+Article 5.17 LOK list contains test labs and ADRs, not domain evidence).
+Content hashes cover canonical parsed data including each document's
+`Last updated` date, so identical reads update `last_observed_at` and
+`observation_count` without duplicating snapshots. Validation failures,
+partial reads, challenges or unusual count drops leave the previous published
+snapshot intact and are recorded under `failed/`.
+
+The Kahnawà:ke scraper follows the KH direction in `igaming-licence-sources.md`.
+It preserves all five published licence categories (IGL, CPA, KPL, CSPA, LDSA),
+the sole IGL holder stated in the category narrative (`Mohawk Internet
+Technologies`), both CSPA holders, and every CPA operator/URL row. Blank URL
+rows, the raw display URL and link `href`, locale paths and empty-text anchors
+ignored during parsing are all preserved. It also reads the Identified
+Unlicensed URLs page, land-based licensees and the Logo Certificate Program page
+as supplemental official evidence (land-based facility websites are not treated
+as certified interactive domains). Every WordPress post is fetched from the
+public REST API—not only Interactive Gaming category posts, because some permit
+notices are miscategorised—and notices preserve full text, dates, links, PDF
+links and classified permit actions with effective dates. Notices are matched
+conservatively by exact holder/facility name or certified domain; conflicts with
+the stale register page (for example voluntary suspensions still listed, or a
+temporary closure) are flagged for review and never override register status.
+Content hashes cover canonical parsed data, so identical reads update
+`last_observed_at` and `observation_count` without duplicating snapshots.
+Challenges, partial reads, validation failures or unusual count drops leave the
+previous published snapshot intact and are recorded under `failed/`.
 
 See `Intelligence/ROADMAP_IMPLEMENTATION.md` for the first strategic-review
 implementation tranche and remaining roadmap.

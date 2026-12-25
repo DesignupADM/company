@@ -174,6 +174,46 @@ Example monthly cron entry (create `data/logs/` first; adjust the path):
 Weekly monitors are scheduled by Exa; no local cron entry is required for
 them. Day 1 full runs are normally triggered once per new operator list.
 
+## Official regulatory register snapshots
+
+Refresh the full official register snapshots on the same monthly cycle (or
+before a monthly customer diff), keeping previous snapshots intact on failure:
+
+```cron
+0 2 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. python3 -m Intelligence.regulatory.ukgc_register >> data/logs/ukgc_register.log 2>&1
+30 2 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. company_scrapers/.venv/bin/python -m Intelligence.regulatory.mga_register --request-delay 1.2 >> data/logs/mga_register.log 2>&1
+0 3 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. company_scrapers/.venv/bin/python -m Intelligence.regulatory.curacao_register --request-delay 1.0 >> data/logs/curacao_register.log 2>&1
+30 3 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. python3 -m Intelligence.regulatory.kahnawake_register --request-delay 1.0 >> data/logs/kahnawake_register.log 2>&1
+```
+
+The MGA verification host rate-limits burst traffic: keep verification-page
+requests sequential (the scraper already does this and backs off on HTTP 429),
+do not run multiple MGA refreshes in parallel, and treat Cloudflare challenges
+as a failed run rather than retrying aggressively. Use `--verification-cache`
+only for resuming a specific interrupted fetch; omit it on scheduled runs so
+every snapshot is a fresh read.
+
+The CGA register page links to dated PDFs that change on publication, so the
+Curaçao scraper rediscovers the four links on every refresh and downloads them
+sequentially with a delay (HTTP 429 is retried with backoff; challenge pages or
+HTML returned instead of a PDF fail the run). Online gaming and enforcement
+PDFs are required; missing land-based or certificate-holder PDFs are recorded
+as warnings. Live extraction needs `pypdf` from `company_scrapers/.venv`; do
+not run multiple Curaçao refreshes in parallel. Each refresh writes JSON/TXT
+snapshots, a manifest with run ID/source URLs/UTC retrieval time/content
+hash/parser version, `latest.json`, `runs.jsonl` and `failed/` records under
+`data/regulatory/ukgc/`, `data/regulatory/mga/`,
+`data/regulatory/curacao/` or `data/regulatory/kahnawake/`.
+
+The Kahnawà:ke host requires a browser-like User-Agent for public pages and
+WordPress API requests. Keep all page/API requests sequential with a delay
+(HTTP 429 is retried with backoff); challenge pages, wrong content types or
+partial payloads fail the run without replacing the published snapshot. The
+scraper fetches all 134 WordPress notices regardless of category, preserves
+permit-holder rows/URLs and flags register-vs-notice conflicts for review; it
+does not override published permit status. It has no third-party dependencies
+and can run with system `python3`.
+
 ## Sales pilot feedback loop
 
 Keep the weekly review lightweight and collect feedback from real pilot usage

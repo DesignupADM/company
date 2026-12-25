@@ -48,6 +48,9 @@ w3lib==2.6.0
 yarl==1.25.1
 zope.interface==8.7
 
+# PDF register extraction (Curaçao CGA / regulatory sources)
+pypdf>=4.0
+
 # Session export (scripts/export_session.py)
 playwright>=1.40
 
