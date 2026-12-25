@@ -59,6 +59,99 @@ OFFICIAL_SOURCES: Dict[str, Dict[str, Any]] = {
             "anjouan", "comoros", "union of the comoros", "anjouan gaming authority",
         ],
     },
+    "tgc": {
+        "source_name": "Tobique Gaming Commission (TGC)",
+        "jurisdiction": "Tobique First Nation (Neqotkuk), New Brunswick, Canada",
+        "official_domains": [
+            "thetgc.ca", "www.thetgc.ca",
+            "validate.thetgc.ca", "seals.thetgc.ca",
+            "validate.tobiquefirstnation.ca",
+            "tobiquefirstnation.ca", "www.tobiquefirstnation.ca",
+        ],
+        "jurisdiction_aliases": [
+            "tobique", "tgc", "tobique gaming commission", "tobique first nation",
+            "neqotkuk", "tobique first nation (neqotkuk)",
+        ],
+    },
+    "iom": {
+        "source_name": "Isle of Man Gambling Supervision Commission (GSC)",
+        "jurisdiction": "Isle of Man",
+        "official_domains": [
+            "isleofmangsc.com", "www.isleofmangsc.com",
+        ],
+        "jurisdiction_aliases": [
+            "isle of man", "iom", "gambling supervision commission",
+            "isle of man gambling supervision commission", "gsc isle of man",
+        ],
+    },
+    "igaming_ontario": {
+        "source_name": "iGaming Ontario / AGCO",
+        "jurisdiction": "Ontario, Canada",
+        "official_domains": [
+            "igamingontario.ca", "www.igamingontario.ca",
+            "agco.ca", "www.agco.ca", "iagco.agco.ca",
+        ],
+        "jurisdiction_aliases": [
+            "igaming ontario", "igamingontario", "ontario",
+            "agco", "alcohol and gaming commission of ontario",
+            "igaming ontario directory", "ontario canada",
+        ],
+    },
+    "spelinspektionen": {
+        "source_name": "Spelinspektionen (Swedish Gambling Authority)",
+        "jurisdiction": "Sweden",
+        "official_domains": [
+            "spelinspektionen.se", "www.spelinspektionen.se",
+        ],
+        "jurisdiction_aliases": [
+            "sweden", "swedish", "spelinspektionen",
+            "swedish gambling authority", "spelinspektionen license register",
+            "sweden licence register",
+        ],
+    },
+    "spain_dgoj": {
+        "source_name": "Dirección General de Ordenación del Juego (DGOJ)",
+        "jurisdiction": "Spain",
+        "official_domains": [
+            "ordenacionjuego.es", "www.ordenacionjuego.es",
+        ],
+        "jurisdiction_aliases": [
+            "spain", "spanish", "dgoj", "ordenacionjuego",
+            "direccion general de ordenacion del juego",
+            "dirección general de ordenación del juego",
+            "spanish gambling authority",
+            "spain online gambling operator register",
+            "spain licence register",
+        ],
+    },
+    "belgium_gc": {
+        "source_name": "Gaming Commission (Belgium)",
+        "jurisdiction": "Belgium",
+        "official_domains": [
+            "gamingcommission.be", "www.gamingcommission.be",
+            "data.gamingcommission.be",
+        ],
+        "jurisdiction_aliases": [
+            "belgium", "belgian", "gaming commission belgium",
+            "belgian gaming commission", "gaming commission",
+            "kansspelcommissie", "commission des jeux de hasard",
+            "belgium licence register", "belgium online licence list",
+        ],
+    },
+    "germany_ggl": {
+        "source_name": "Gemeinsame Glücksspielbehörde der Länder (GGL)",
+        "jurisdiction": "Germany",
+        "official_domains": [
+            "gluecksspiel-behoerde.de", "www.gluecksspiel-behoerde.de",
+        ],
+        "jurisdiction_aliases": [
+            "germany", "german", "ggl",
+            "gemeinsame glücksspielbehörde der länder",
+            "gemeinsame gluecksspielbehoerde der laender",
+            "gluecksspiel-behoerde", "german gambling authority",
+            "germany whitelist", "germany licence register",
+        ],
+    },
     "estonia_emta": {
         "source_name": "Estonian Tax and Customs Board (EMTA)",
         "jurisdiction": "Estonia",
@@ -74,6 +167,22 @@ _ADAPTER_SOURCE_IDS = {
     "MGAAdapter": "mga",
     "CuracaoAdapter": "curacao_cga",
     "AnjouanAdapter": "anjouan",
+    "TobiqueAdapter": "tgc",
+    "IOMAdapter": "iom",
+    "IsleOfManAdapter": "iom",
+    "OntarioAdapter": "igaming_ontario",
+    "IGamingOntarioAdapter": "igaming_ontario",
+    "SwedenAdapter": "spelinspektionen",
+    "SpelinspektionenAdapter": "spelinspektionen",
+    "SpainAdapter": "spain_dgoj",
+    "SpainDGOJAdapter": "spain_dgoj",
+    "DGOJAdapter": "spain_dgoj",
+    "BelgiumAdapter": "belgium_gc",
+    "BelgiumGCAdapter": "belgium_gc",
+    "BelgiumGamingCommissionAdapter": "belgium_gc",
+    "GermanyAdapter": "germany_ggl",
+    "GGLAdapter": "germany_ggl",
+    "GermanyGGLAdapter": "germany_ggl",
     "EstoniaAdapter": "estonia_emta",
 }
 _ENFORCEMENT_RE = re.compile(

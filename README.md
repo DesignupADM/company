@@ -181,7 +181,7 @@ Intelligence/
     operator_benchmark.json
   analyzers/               # tech_stack, dns_infra, seo_content, igaming_stack,
                            # contextual_evidence, regulatory, network_summary, exa_research
-  regulatory/              # official adapters (UKGC, MGA, Curaçao, Kahnawà:ke, Anjouan, Estonia) + routing/statuses
+  regulatory/              # official adapters (UKGC, MGA, Curaçao, Kahnawà:ke, Anjouan, Tobique TGC, Isle of Man, iGaming Ontario, Sweden, Spain, Belgium, Germany, Estonia) + routing/statuses
   runners/                 # scrapy_runner.py, infra_runner.py, exa_runner.py, regulatory_runner.py
   tests/
   PIPELINE.md
@@ -325,6 +325,86 @@ PYTHONPATH=. python3 -m Intelligence.regulatory.kahnawake_register \
 # Offline from a saved payload
 PYTHONPATH=. python3 -m Intelligence.regulatory.kahnawake_register \
   --payload-path kahnawake-payload.json --output-root data/regulatory/kahnawake
+
+# Scrape the full Anjouan Gaming Authority licence register, suspended licences
+# and revoked licences into a dated local snapshot (JSON + TXT + manifest under
+# data/regulatory/anjouan/). Uses only the Python standard library; requests
+# are sequential with HTTP 429 retry/backoff.
+PYTHONPATH=. python3 -m Intelligence.regulatory.anjouan_register \
+  --request-delay 1.0
+
+# Offline from a saved payload
+PYTHONPATH=. python3 -m Intelligence.regulatory.anjouan_register \
+  --payload-path anjouan-payload.json --output-root data/regulatory/anjouan
+
+# Scrape the Tobique Gaming Commission (TGC) License Holders register into a
+# dated local snapshot (JSON + TXT + manifest under data/regulatory/tgc/).
+# Domains are linked only with a verified official Tobique Shield seal result;
+# optional --seal-verification-path / --seal-domain merge seal evidence.
+PYTHONPATH=. python3 -m Intelligence.regulatory.tgc_register
+
+# Offline from a saved payload and seal verification records
+PYTHONPATH=. python3 -m Intelligence.regulatory.tgc_register \
+  --payload-path tgc-payload.json \
+  --seal-verification-path tgc-seals.json \
+  --output-root data/regulatory/tgc
+
+# Scrape the Isle of Man GSC current register download, company profiles,
+# former holders page/download and comparison review ledger into a dated local
+# snapshot (JSON + TXT + manifest under data/regulatory/iom/). Standard library
+# only; downloads are discovered from the official pages each refresh.
+PYTHONPATH=. python3 -m Intelligence.regulatory.iom_register \
+  --request-delay 1.0
+
+# Offline from a saved payload (XLSX downloads may be base64-encoded)
+PYTHONPATH=. python3 -m Intelligence.regulatory.iom_register \
+  --payload-path iom-payload.json --output-root data/regulatory/iom
+
+# Scrape the iGaming Ontario Operators directory and AGCO registered operator
+# page into a dated local snapshot under data/regulatory/ontario/. Directory
+# presence is kept separate from optional AGCO registration details.
+PYTHONPATH=. python3 -m Intelligence.regulatory.ontario_register \
+  --request-delay 1.0
+
+# Offline from a saved payload
+PYTHONPATH=. python3 -m Intelligence.regulatory.ontario_register \
+  --payload-path ontario-payload.json --output-root data/regulatory/ontario
+
+# Scrape the Spelinspektionen (Sweden) register workbook and filter it to
+# commercial online gaming and commercial betting licence classes only.
+PYTHONPATH=. python3 -m Intelligence.regulatory.sweden_register \
+  --request-delay 1.0
+
+# Offline from a saved payload (XLSX workbook base64/bytes supported)
+PYTHONPATH=. python3 -m Intelligence.regulatory.sweden_register \
+  --payload-path sweden-payload.json --output-root data/regulatory/sweden
+
+# Scrape the DGOJ (Spain) national online operator directory and every linked
+# operator profile into a dated local snapshot under data/regulatory/spain/.
+PYTHONPATH=. python3 -m Intelligence.regulatory.spain_register \
+  --request-delay 1.0
+
+# Offline from a saved payload
+PYTHONPATH=. python3 -m Intelligence.regulatory.spain_register \
+  --payload-path spain-payload.json --output-root data/regulatory/spain
+
+# Scrape the Belgian Gaming Commission online A+, B+ and F1+ licence lists
+# into a dated local snapshot under data/regulatory/belgium/.
+PYTHONPATH=. python3 -m Intelligence.regulatory.belgium_register \
+  --request-delay 1.0
+
+# Offline from a saved payload
+PYTHONPATH=. python3 -m Intelligence.regulatory.belgium_register \
+  --payload-path belgium-payload.json --output-root data/regulatory/belgium
+
+# Scrape the GGL Germany whitelist and filter it to online sports betting,
+# virtual slots, online poker and internet horse betting.
+PYTHONPATH=. python3 -m Intelligence.regulatory.germany_register \
+  --request-delay 1.0
+
+# Offline from a saved payload
+PYTHONPATH=. python3 -m Intelligence.regulatory.germany_register \
+  --payload-path germany-payload.json --output-root data/regulatory/germany
 ```
 
 The UKGC scraper follows `igaming-licence-sources.md`: it joins businesses,
@@ -390,6 +470,158 @@ Content hashes cover canonical parsed data, so identical reads update
 `last_observed_at` and `observation_count` without duplicating snapshots.
 Challenges, partial reads, validation failures or unusual count drops leave the
 previous published snapshot intact and are recorded under `failed/`.
+
+The Anjouan scraper follows the AN direction in `igaming-licence-sources.md`.
+It reads the official License Register page's embedded `ag-licence-data` JSON
+and the Suspended Licences and Revoked Licences pages (`ag-suspended-data` and
+`ag-revoked-data`), preserving B2B/B2C/whitelabeling licence type tokens,
+licence numbers, issue/expiry dates and every published domain (raw value, host
+with subdomains, www-stripped match domain and path). Holders, licences,
+licence–domain links, aggregated domains and enforcement entries are stored as
+separate index sections. Enforcement decisions are matched conservatively by
+licence number; name/type/domain/date/status conflicts are flagged for review
+and never override the published register row (`register_status_overridden` is
+always `false`). Missing expiry dates are kept as `null`, unmatched enforcement
+entries are retained as historical/former-licensee evidence, and only the
+explicit revoked page supports revoked status. Content hashes cover canonical
+parsed data (not cosmetic HTML changes), so identical reads update
+`last_observed_at` and `observation_count` without duplicating snapshots.
+Fetch, parse, validation or unusual-drop failures leave the previous published
+snapshot intact and are recorded under `failed/`.
+
+The Tobique (TGC) scraper follows the TGC direction in
+`igaming-licence-sources.md`. It reads the License Holders table and preserves
+each holder, licence type (B2B/B2C) and expiry date; the register publishes no
+licence numbers or domains, so licence numbers stay `null`, status is derived
+from expiry against the snapshot's `as_of_date`, and no domain is inferred from
+a company name. Domains are linked only when an official Tobique Shield seal
+(discovered from the operator page's `*.seals.thetgc.ca/tfn-seal.js` script or
+direct validation link) is confirmed by the official validation endpoint for
+that exact domain, holder, type and registered-website list. Seal conflicts
+(expiry/type/holder/website mismatches, expired register rows) are flagged for
+review. If the register page or official validation endpoint returns a
+Cloudflare or AWS WAF challenge, the refresh stops, writes dated raw evidence
+under `blocked/`, appends an open item to `manual_review_queue.jsonl`, and
+never replaces `latest.json`; blocked seals are retained in the published index
+without creating a domain link. Content hashes cover canonical parsed data, so
+identical reads update `last_observed_at` and `observation_count` without
+duplicating snapshots.
+
+The Isle of Man (IOM) scraper follows the IOM direction in
+`igaming-licence-sources.md`. It fetches the current Online Gambling Licensee
+Register page (all company profiles) and its discovered current-register XLSX
+download, plus the Former Online Gambling Licence Holders page and its
+discovered former-holders XLSX download. The four source views are preserved
+separately and compared without silently overwriting one with another:
+download-vs-profile and former-page-vs-former-download disagreements (holder
+only in one source, status, valid-from/valid-to, or OGRA licence type
+differences) and current-vs-former overlaps become explicit `disagreements`
+review records with values, reviewer flag and possible-name-match hints.
+Domains come only from the official company profiles (raw/host/stripped
+domain/path); former holders retain no inferred domains. Duplicate former-holder
+tenures are preserved and paired by dates. Content hashes cover canonical parsed
+data (row order, cosmetic HTML and hidden workbook sheets do not trigger
+duplicates), so identical reads update `last_observed_at` and
+`observation_count` without duplicating snapshots. Fetch, parse, validation or
+unusual-drop failures leave the previous published snapshot intact and are
+recorded under `failed/`.
+
+The Ontario (ON) scraper follows the ON direction in
+`igaming-licence-sources.md`. It reads the iGaming Ontario Operators directory
+and preserves every contracted operator, its legal entity name, listed gaming
+sites (URL, host/subdomain, stripped domain, path, query), site brand names,
+offerings and declared operator/site counts. It separately reads the AGCO
+List of Registered Internet Gaming Operators page, preserving the AGCO
+statement and the link to the iGaming Ontario directory. The live AGCO page
+publishes no per-operator registration rows, so directory presence is never
+treated as AGCO registration proof: operators carry separate
+`directory_presence` and `agco_registration_status` fields, and the AGCO
+coverage gap is recorded explicitly. Optional structured AGCO registration
+records (from the payload or an AGCO page table) are preserved in their own
+`agco_registrations` section and reconciled without overwriting directory
+presence; missing/inactive/unmatched registrations and declared-count
+mismatches become review disagreements. Content hashes cover canonical parsed
+data (site/operator/registration order, cosmetics and wrapper URLs do not
+create duplicates), so identical reads update `last_observed_at` and
+`observation_count` without duplicating snapshots. Fetch, parse, validation or
+unusual-drop failures leave the previous published snapshot intact and are
+recorded under `failed/`.
+
+The Sweden (SE) scraper follows the SE direction in
+`igaming-licence-sources.md`. It reads the official Licensregister page for
+dated context and downloads the official LicenseRegistryExcel workbook. Every
+workbook row is classified by the published `Licenstyp` value, but only the
+commercial online (`Kommersiellt online`, id 20) and commercial betting
+(`Kommersiellt vadhållning`, id 21) licence classes enter the index; all other
+classes (land-based casino, state lottery, software, charitable/bingo, etc.)
+are retained only in filter counts. Operators, licences keyed by published
+`Inlösar-ID`, validity dates, status, addresses, workbook row indexes and
+website links (raw URL, host/subdomain, stripped domain, path) are preserved.
+Non-domain website values such as `App: GGPoker` are kept as raw values with a
+warning and never guessed into domains; blank expiry dates stay `null` with
+`is_open_ended: true`. Content hashes cover canonical parsed data and filter
+counts, so identical reads update `last_observed_at` and `observation_count`
+without duplicating snapshots. Fetch, parse, validation or unusual-drop
+failures leave the previous published snapshot intact.
+
+The Spain (ES) scraper follows the ES direction in
+`igaming-licence-sources.md`. It reads the paginated DGOJ "Buscador de
+operadores" directory, then follows every listed national online operator
+profile. Each operator preserves the published legal name, general licences
+(`Licencias generales`), specific licences (`Licencias singulares`) including
+any linked resolution document, published domains (raw URL, scheme,
+host/subdomain, www-stripped domain, path, query), commercial brands,
+phishing-alert status, advertising-authorisation status and both resolution
+histories (societal operations and licences/technical systems). Only national
+online profiles are in scope; regional land-based gaming and state lotteries
+are explicitly recorded as excluded scope. Operators with the official note
+`No posee un sitio web que ofrezca juego` are kept with no domains and
+`website_status: "no_website_declared"`; missing domains are never guessed,
+and list/profile domain or name disagreements are retained and sent to review.
+Profiles publish licence categories rather than individual licence numbers, so
+normalized records keep `license_number: null` and carry the structured
+licence evidence in metadata. Content hashes cover canonical parsed data and
+scope, so cosmetic markup/pagination changes do not duplicate snapshots; fetch,
+parse, validation or unusual-drop failures leave the previous published
+snapshot intact.
+
+The Belgium (BE) scraper follows the BE direction in
+`igaming-licence-sources.md`. The official `gamingcommission.be` licence
+overview and the A+/A, B+/B and F1+/F2 detail pages were verified accessible on
+2026-12-25 and link to the official `data.gamingcommission.be` online tables.
+The scraper reads those four pages first to verify the A+, B+ and F1+ online
+list links, then downloads only the three online `rows.json` documents
+(`APLUS`, `BPLUS`, `FAPLUS`); offline/land-based A, B, C, D, E, F1 and F2 lists
+are explicitly recorded as excluded scope. Every row preserves the published
+Dossier ID as the licence identifier, applicant/operator, establishment,
+decision/publication/expiry dates and raw website field. Comma-separated
+website values are split into individual domain links (raw URL, host/subdomain,
+www-stripped domain, path, query); missing/invalid website values are kept as
+warnings for review instead of guessed. Content hashes cover canonical licence
+rows and scope, ignoring page cosmetics, row order and the data host's
+`created` regeneration timestamp, so identical reads update `last_observed_at`
+and `observation_count` without duplicating snapshots. Fetch/parse/validation
+or unusual-drop failures leave the previous published snapshot intact.
+
+The Germany (DE) scraper follows the DE direction in
+`igaming-licence-sources.md`. It reads the official GGL whitelist page and
+keeps only the online licence types `Sportwetten` (sports betting),
+`Virtuelle Automatenspiele` (virtual slots), `Online-Poker` and
+`Pferdewetten im Internet` (internet horse betting). State-issued online casino
+approvals (`Online-Casinospiele`), land-based casinos, commercial brokerage and
+all lottery categories (`Soziallotterien`, GKL/DLTB/Sparlotterien etc.) are
+explicitly excluded and retained only as excluded-scope counts. Operators may
+hold multiple included licence sections; each section preserves its published
+fields, address, sales channel, distribution area, authority and website links
+(raw URL, host/subdomain, www-stripped domain, path, query). Per-website first
+permit and subsequent permit dates are parsed from `dd.mm.yyyy` values and
+comma-separated date lists while preserving raw values; missing/invalid
+websites or dates are warned about and sent to review. The whitelist does not
+publish individual licence numbers, so normalized records keep
+`license_number: null`. Content hashes cover canonical included data plus
+excluded-scope counts, ignoring page cosmetics, ordering and the page's
+last-updated display, so identical reads update `last_observed_at` and
+`observation_count` without duplicating snapshots.
 
 See `Intelligence/ROADMAP_IMPLEMENTATION.md` for the first strategic-review
 implementation tranche and remaining roadmap.

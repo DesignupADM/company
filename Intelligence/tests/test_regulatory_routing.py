@@ -62,9 +62,12 @@ class RegulatoryRoutingTests(unittest.TestCase):
             entity_resolution=results["entity_resolution"],
             company_name="Casumo",
         )
-        self.assertEqual(plan["selected_source_ids"], ["mga"])
+        self.assertEqual(
+            plan["selected_source_ids"], ["mga", "spelinspektionen"]
+        )
         inquiries = {row["source_id"]: row for row in plan["inquiries"]}
         self.assertEqual(inquiries["mga"]["status"], "selected")
+        self.assertEqual(inquiries["spelinspektionen"]["status"], "selected")
         self.assertEqual(inquiries["ukgc"]["status"], "jurisdiction_not_queried")
         self.assertEqual(inquiries["curacao_cga"]["status"], "jurisdiction_not_queried")
         self.assertIn("Casumo Services Limited", plan["candidate_entities"])

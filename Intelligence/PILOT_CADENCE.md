@@ -184,6 +184,14 @@ before a monthly customer diff), keeping previous snapshots intact on failure:
 30 2 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. company_scrapers/.venv/bin/python -m Intelligence.regulatory.mga_register --request-delay 1.2 >> data/logs/mga_register.log 2>&1
 0 3 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. company_scrapers/.venv/bin/python -m Intelligence.regulatory.curacao_register --request-delay 1.0 >> data/logs/curacao_register.log 2>&1
 30 3 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. python3 -m Intelligence.regulatory.kahnawake_register --request-delay 1.0 >> data/logs/kahnawake_register.log 2>&1
+0 4 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. python3 -m Intelligence.regulatory.anjouan_register --request-delay 1.0 >> data/logs/anjouan_register.log 2>&1
+30 4 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. python3 -m Intelligence.regulatory.tgc_register >> data/logs/tgc_register.log 2>&1
+0 5 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. python3 -m Intelligence.regulatory.iom_register --request-delay 1.0 >> data/logs/iom_register.log 2>&1
+30 5 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. python3 -m Intelligence.regulatory.ontario_register --request-delay 1.0 >> data/logs/ontario_register.log 2>&1
+0 6 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. python3 -m Intelligence.regulatory.sweden_register --request-delay 1.0 >> data/logs/sweden_register.log 2>&1
+30 6 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. python3 -m Intelligence.regulatory.spain_register --request-delay 1.0 >> data/logs/spain_register.log 2>&1
+0 7 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. python3 -m Intelligence.regulatory.belgium_register --request-delay 1.0 >> data/logs/belgium_register.log 2>&1
+30 7 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. python3 -m Intelligence.regulatory.germany_register --request-delay 1.0 >> data/logs/germany_register.log 2>&1
 ```
 
 The MGA verification host rate-limits burst traffic: keep verification-page
@@ -203,7 +211,12 @@ not run multiple Curaçao refreshes in parallel. Each refresh writes JSON/TXT
 snapshots, a manifest with run ID/source URLs/UTC retrieval time/content
 hash/parser version, `latest.json`, `runs.jsonl` and `failed/` records under
 `data/regulatory/ukgc/`, `data/regulatory/mga/`,
-`data/regulatory/curacao/` or `data/regulatory/kahnawake/`.
+`data/regulatory/curacao/`, `data/regulatory/kahnawake/`,
+`data/regulatory/anjouan/`, `data/regulatory/tgc/` (blocked evidence under
+`blocked/` and `manual_review_queue.jsonl` in the same root),
+`data/regulatory/iom/`, `data/regulatory/ontario/`,
+`data/regulatory/sweden/`, `data/regulatory/spain/`,
+`data/regulatory/belgium/` or `data/regulatory/germany/`.
 
 The Kahnawà:ke host requires a browser-like User-Agent for public pages and
 WordPress API requests. Keep all page/API requests sequential with a delay
