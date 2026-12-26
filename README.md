@@ -181,7 +181,7 @@ Intelligence/
     operator_benchmark.json
   analyzers/               # tech_stack, dns_infra, seo_content, igaming_stack,
                            # contextual_evidence, regulatory, network_summary, exa_research
-  regulatory/              # official adapters (UKGC, MGA, Curaçao, Kahnawà:ke, Anjouan, Tobique TGC, Isle of Man, iGaming Ontario, Sweden, Spain, Belgium, Germany, Estonia) + routing/statuses
+  regulatory/              # official adapters (UKGC, MGA, Curaçao, Kahnawà:ke, Anjouan, Tobique TGC, Isle of Man, iGaming Ontario, Sweden, Spain, Belgium, Germany, Colombia, Philippines, Gibraltar, Georgia, Ukraine, Estonia) + routing/statuses
   runners/                 # scrapy_runner.py, infra_runner.py, exa_runner.py, regulatory_runner.py
   tests/
   PIPELINE.md
@@ -405,6 +405,55 @@ PYTHONPATH=. python3 -m Intelligence.regulatory.germany_register \
 # Offline from a saved payload
 PYTHONPATH=. python3 -m Intelligence.regulatory.germany_register \
   --payload-path germany-payload.json --output-root data/regulatory/germany
+
+# Scrape the Coljuegos Colombia online operator register (holders, contract
+# numbers, contract document links, licensed websites and customer service)
+# into a dated local snapshot under data/regulatory/colombia/.
+PYTHONPATH=. python3 -m Intelligence.regulatory.colombia_register \
+  --request-delay 1.0
+
+# Offline from a saved payload
+PYTHONPATH=. python3 -m Intelligence.regulatory.colombia_register \
+  --payload-path colombia-payload.json --output-root data/regulatory/colombia
+
+# Scrape the PAGCOR Philippines PDF list of accredited gaming-system
+# administrators, game offerings, brands, domains/URLs and suspension notes.
+PYTHONPATH=. company_scrapers/.venv/bin/python -m Intelligence.regulatory.philippines_register \
+  --request-delay 1.0
+
+# Offline from a saved payload (extracted layout text or PDF bytes)
+PYTHONPATH=. python3 -m Intelligence.regulatory.philippines_register \
+  --payload-path philippines-payload.json --output-root data/regulatory/philippines
+
+# Scrape the Gambling Division Gibraltar licence-holder tables and every
+# official Approved Brands PDF (licence holders, RGL licences, brands,
+# whitelabels and explicitly published holder websites).
+PYTHONPATH=. company_scrapers/.venv/bin/python -m Intelligence.regulatory.gibraltar_register \
+  --request-delay 0.2
+
+# Offline from a saved payload (register HTML plus extracted PDF texts/files)
+PYTHONPATH=. python3 -m Intelligence.regulatory.gibraltar_register \
+  --payload-path gibraltar-payload.json --output-root data/regulatory/gibraltar
+
+# Scrape the Revenue Service of Georgia gambling business permits register
+# through its page-session API, filtering out promotional draws and unrelated
+# permits and preserving company IDs, permit classes, numbers and terms.
+PYTHONPATH=. python3 -m Intelligence.regulatory.georgia_register \
+  --request-delay 1.0
+
+# Offline from a saved payload (page HTML plus API/Data rows)
+PYTHONPATH=. python3 -m Intelligence.regulatory.georgia_register \
+  --payload-path georgia-payload.json --output-root data/regulatory/georgia
+
+# Follow the PlayCity Ukraine homepage register link to the current official
+# PDF and keep online casino, online poker and bookmaking issuing decisions,
+# issue dates and original wording.
+PYTHONPATH=. company_scrapers/.venv/bin/python -m Intelligence.regulatory.ukraine_register \
+  --request-delay 1.0
+
+# Offline from a saved payload (page HTML plus extracted PDF text)
+PYTHONPATH=. python3 -m Intelligence.regulatory.ukraine_register \
+  --payload-path ukraine-payload.json --output-root data/regulatory/ukraine
 ```
 
 The UKGC scraper follows `igaming-licence-sources.md`: it joins businesses,
@@ -622,6 +671,122 @@ publish individual licence numbers, so normalized records keep
 excluded-scope counts, ignoring page cosmetics, ordering and the page's
 last-updated display, so identical reads update `last_observed_at` and
 `observation_count` without duplicating snapshots.
+
+The Colombia (CO) scraper follows the CO direction in
+`igaming-licence-sources.md`. It reads the official Coljuegos page
+"Operadores de Juegos Online Autorizados por Coljuegos" and preserves every
+published online concession row with its holder (for example `BEXT` and
+`GLOBAL VITXO S.A.S.`), contract number (`C2293`, `C2261`, etc.), raw contract
+text and anchor fragments (including split anchors such as
+`Contrato 1895 -B` + `etsson` and `Contrato 2229 - Bwin` + `S.A.S`),
+contract-document URL, source row index and customer-service/contact details.
+Only links in the `Sitio Web` column become licensed websites/domains; each
+keeps its raw published value and normalized scheme, host/subdomain,
+www-stripped domain, path, query and fragment. Contact-cell social, blog,
+email, chat, shortener and support links are preserved separately as
+`contact_links` and are never promoted to operator websites. Missing or invalid
+website/contract values are warned about and sent to review rather than guessed.
+Content hashes cover canonical operator/concession data and scope, ignoring row
+order, page visit counts, publication/last-modified display text and wrapper
+markup, so identical reads update `last_observed_at` and `observation_count`
+without duplicating snapshots. Fetch, parse, staged-validation or unusual-drop
+failures leave the previous published snapshot intact and are recorded under
+`failed/`. The per-domain `ColombiaAdapter` matches by licensed domain or
+holder/company name and is routed through `colombia_coljuegos`.
+
+The Philippines (PH) scraper follows the PH direction in
+`igaming-licence-sources.md`. It downloads the official PAGCOR PDF
+"List of PAGCOR-Accredited Gaming System Administrators and Registered Brands
+and Domain Names/URLs" and applies only to the domestic accredited list;
+offshore gaming licensees (POGO/IGL) and physical casino outlets are excluded
+from scope. Every row preserves the gaming-system administrator (legal name,
+aliases and dba wording), game offerings (including `*` offerings marked as
+not yet commenced commercial operations), main brand, root word, sub-brands,
+main domains, sub-domains and additional URLs. Suspension notes in the
+administrator cell, such as temporary suspension of operations or suspension
+of accreditation, are preserved in `administrator_raw` with structured status,
+note, effective/end dates and `until_further_notice` fields. Only domains/URLs
+published in the Main Domain, Sub-Domain and Additional URL columns become
+registered websites/domains; brand text is never converted to a domain.
+Invalid, duplicate or missing values are warned about and sent to review.
+Content hashes cover canonical operator/brand/website/suspension data and
+scope, ignoring as-of display text, page cosmetics and row order, so identical
+reads update `last_observed_at` and `observation_count` without duplicating
+snapshots. Fetch, PDF extraction, parse, staged-validation or unusual-drop
+failures leave the previous published snapshot intact and are recorded under
+`failed/`. The per-domain `PhilippinesAdapter` matches by registered domain or
+holder/legal/dba/alias name and is routed through `philippines_pagcor`.
+
+The Gibraltar (GI) scraper follows the GI direction in
+`igaming-licence-sources.md`. It reads the official Gambling Division "Licence
+Holders" page and keeps the B2C Remote Gambling Operators, B2C Non-Remote
+Operator and B2B Remote Gambling Operators licence-holder sections. The
+separate Gambling Operators Support Services table (marketing/affiliate
+services) is excluded and retained only as excluded-scope counts. Every
+included holder preserves its published name, aliases, t/a, group and former
+names, section, row number, published licence-type lines and Approved Brands
+PDF link. The scraper fetches every unique official Approved Brands PDF once
+and parses holder/entity titles, address, telephone, explicitly published
+holder website URLs, RGL licence numbers/types, approved brands, whitelabels,
+whitelabel notes, content-as-from dates and effective-date notes. A brand name
+alone never establishes a domain: only URL lines explicitly published in a
+holder's Approved Brands PDF become holder websites/domains, labelled as holder
+corporate websites rather than brand-domain mappings (`uk.bingo.com` in a
+Brands list stays a brand name). Empty `UNDER CONSTRUCTION.pdf` documents,
+missing licence types and unavailable documents are warned about and sent to
+review without failing the snapshot. Content hashes cover canonical
+holder/licence/brand/website/document data and scope, ignoring as-of display
+text, PDF byte metadata, node dates and row order, so identical reads update
+`last_observed_at` and `observation_count` without duplicating snapshots.
+Fetch, PDF extraction, parse, staged-validation or unusual-drop failures leave
+the previous published snapshot intact and are recorded under `failed/`. The
+per-domain `GibraltarAdapter` matches by explicitly published holder website
+domain or holder/legal/alias/trading/former name and is routed through
+`gibraltar_gambling_division`.
+
+The Georgia (GE) scraper follows the GE direction in
+`igaming-licence-sources.md`. It reads the official Revenue Service page
+`https://www.rs.ge/GamblingBusiness`, uses its anti-forgery token and session
+cookies to page through the server-side jsGrid permit endpoint, and preserves
+each included permit row with company ID (`SAIDENT_NO`), holder name and legal
+form, permit class (raw Georgian name plus mapped English class), permit
+number, term start/end dates and address. Promotional-draw permits are filtered
+out explicitly; unrecognised permit classes are excluded as unrelated permits
+and kept only in filter counts. Included classes cover games supply, casino,
+betting shop/totalizator, slot-machine hall, lotto, bingo, gambling club and
+the three systemic-electronic casino/slot/totalizator classes. The register
+publishes no websites or domains, so domain/website lists remain empty and no
+domains are inferred from company or permit names. Content hashes cover
+canonical permit/operator data and scope, ignoring API paging metadata, row
+order and HTML/session material, so identical reads update `last_observed_at`
+and `observation_count` without duplicating snapshots. Fetch, parse,
+staged-validation or unusual-drop failures leave the previous published
+snapshot intact and are recorded under `failed/`. The per-domain
+`GeorgiaAdapter` matches by company ID or holder name (including Georgian
+script and legal-form variants) and is routed through
+`georgia_revenue_service`.
+
+The Ukraine (UA) scraper follows the UA direction in
+`igaming-licence-sources.md`. It reads the official PlayCity homepage
+`https://playcity.gov.ua/`, follows its licence-register link to the current
+official publication (a Google Drive PDF titled "ІНФОРМАЦІЯ ЩОДО НАЯВНОСТІ У
+СУБ'ЄКТІВ ГОСПОДАРЮВАННЯ ЛІЦЕНЗІЙ ТА ДОЗВОЛІВ") and keeps only the online
+poker, online casino and bookmaking activity sections. Land-based casino, slot
+hall, equipment/table, bookmaker outlet, gambling services and premises
+compliance sections are excluded and retained in scope-filter metadata. Every
+included row preserves the holder name and legal form, company identification
+code, location, row/section, explicitly published brand names and website/mobile
+app links, all decision dates and numbers (issuing, amendment and
+termination/suspension references) with their classification, issue dates and
+the full original Ukrainian wording, including expiry, annulment and court
+suspension text. No domains are inferred beyond the published website/mobile-app
+column. Content hashes cover canonical included entries and scope, ignoring PDF
+metadata, retrieval time and row order, so identical reads update
+`last_observed_at` and `observation_count` without duplicating snapshots.
+Fetch, PDF extraction, parse, staged-validation or unusual-drop failures leave
+the previous published snapshot intact and are recorded under `failed/`. The
+per-domain `UkraineAdapter` matches by company ID, holder/name variant or
+published domain and is routed through `ukraine_playcity`.
 
 See `Intelligence/ROADMAP_IMPLEMENTATION.md` for the first strategic-review
 implementation tranche and remaining roadmap.

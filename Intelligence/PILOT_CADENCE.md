@@ -58,7 +58,7 @@ review each `data/<domain>/analysis/company_intelligence.txt`, the
 quarantined same-name claims) and `coverage.json` (partial/restricted captures).
 Missing API keys are recorded as `skipped`; they do not fail the batch.
 Add `--regulatory` to the batch/pipeline command to collect official register
-matches (UKGC, MGA, Curaçao, Anjouan, Estonia) during the baseline run.
+matches (UKGC, MGA, Curaçao, Anjouan, Colombia, Philippines, Gibraltar, Georgia, Ukraine, Estonia) during the baseline run.
 After baseline results are available, run `python3 -m Intelligence.benchmark`
 to compare precision/recall, entity/licence matching, contamination and
 coverage against the labelled benchmark profiles.
@@ -192,6 +192,10 @@ before a monthly customer diff), keeping previous snapshots intact on failure:
 30 6 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. python3 -m Intelligence.regulatory.spain_register --request-delay 1.0 >> data/logs/spain_register.log 2>&1
 0 7 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. python3 -m Intelligence.regulatory.belgium_register --request-delay 1.0 >> data/logs/belgium_register.log 2>&1
 30 7 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. python3 -m Intelligence.regulatory.germany_register --request-delay 1.0 >> data/logs/germany_register.log 2>&1
+0 8 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. python3 -m Intelligence.regulatory.colombia_register --request-delay 1.0 >> data/logs/colombia_register.log 2>&1
+30 8 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. company_scrapers/.venv/bin/python -m Intelligence.regulatory.philippines_register --request-delay 1.0 >> data/logs/philippines_register.log 2>&1
+0 9 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. company_scrapers/.venv/bin/python -m Intelligence.regulatory.gibraltar_register --request-delay 0.2 >> data/logs/gibraltar_register.log 2>&1
+30 9 1 * * cd "/home/coder/Company Intelligence" && mkdir -p data/logs && PYTHONPATH=. python3 -m Intelligence.regulatory.georgia_register --request-delay 1.0 >> data/logs/georgia_register.log 2>&1
 ```
 
 The MGA verification host rate-limits burst traffic: keep verification-page
@@ -216,7 +220,10 @@ hash/parser version, `latest.json`, `runs.jsonl` and `failed/` records under
 `blocked/` and `manual_review_queue.jsonl` in the same root),
 `data/regulatory/iom/`, `data/regulatory/ontario/`,
 `data/regulatory/sweden/`, `data/regulatory/spain/`,
-`data/regulatory/belgium/` or `data/regulatory/germany/`.
+`data/regulatory/belgium/`, `data/regulatory/germany/`,
+`data/regulatory/colombia/`, `data/regulatory/philippines/`,
+`data/regulatory/gibraltar/`, `data/regulatory/georgia/` or
+`data/regulatory/ukraine/`.
 
 The Kahnawà:ke host requires a browser-like User-Agent for public pages and
 WordPress API requests. Keep all page/API requests sequential with a delay
@@ -226,6 +233,48 @@ scraper fetches all 134 WordPress notices regardless of category, preserves
 permit-holder rows/URLs and flags register-vs-notice conflicts for review; it
 does not override published permit status. It has no third-party dependencies
 and can run with system `python3`.
+
+The Coljuegos host is server-rendered and requires no browser or third-party
+dependencies; scheduled refreshes read the operator table sequentially. The
+scraper preserves published holder/contract exceptions and licensed websites
+from `Sitio Web` only, keeping contact/social/blog links separate. Fetch,
+parse, staged-validation or unusual-drop failures leave the published snapshot
+intact.
+
+The PAGCOR Philippines host publishes a server-rendered PDF; scheduled
+refreshes use `pypdf` from `company_scrapers/.venv` (with `pdftotext -layout`
+as fallback). The scraper preserves domestic accredited gaming-system
+administrators, game offerings, brands, registered domains/URLs and suspension
+notes while excluding offshore licensees and physical outlets. Fetch, PDF
+extraction, parse, staged-validation or unusual-drop failures leave the
+published snapshot intact.
+
+The Gibraltar Gambling Division page links many short Approved Brands PDFs;
+scheduled refreshes use `pypdf` from `company_scrapers/.venv` (with
+`pdftotext -layout` fallback) and fetch each unique PDF sequentially with a
+delay. The scraper includes B2B/B2C licence-holder sections, excludes the
+support-services table, preserves RGL licences, brands, whitelabels and
+explicitly published holder websites, and never infers a domain from a brand
+name. Empty/under-construction PDFs and malformed/licence-less values are
+retained for review; fetch, parse, staged-validation or unusual-drop failures
+leave the published snapshot intact.
+
+The Revenue Service of Georgia page uses a server-side jsGrid API requiring
+the page anti-forgery token and session cookies; the scraper obtains both,
+pages sequentially through the permit endpoint with a delay, and does not store
+tokens or cookies in derived outputs. Promotional-draw permits and unrecognised
+unrelated permit classes are excluded and counted in the scope filter.
+Fetch/parse/validation failures leave the published snapshot intact.
+
+The PlayCity Ukraine homepage links its licence register to a Google Drive PDF;
+scheduled refreshes use `pypdf` from `company_scrapers/.venv` (with a
+`pdftotext` fallback) and follow the current register link on every run. The
+scraper keeps only the online poker, online casino and bookmaking sections,
+preserves issuing/amendment/termination decisions, issue dates, explicitly
+published websites and original Ukrainian wording (including expiry, annulment
+and court wording), and excludes land-based/equipment/service/permit sections.
+Fetch, PDF extraction, parse, staged-validation or unusual-drop failures leave
+the published snapshot intact.
 
 ## Sales pilot feedback loop
 

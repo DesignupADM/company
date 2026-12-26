@@ -12,6 +12,7 @@ import html as html_lib
 import io
 import json
 import re
+import unicodedata
 import shutil
 import subprocess
 import tempfile
@@ -1994,6 +1995,1067 @@ GermanyGGLAdapter = GermanyAdapter
 
 
 # ---------------------------------------------------------------------------
+# Coljuegos (Colombia / CO): official online operators concessions table
+# ---------------------------------------------------------------------------
+
+COLOMBIA_COLJUEGOS_URL = (
+    "https://www.coljuegos.gov.co/publicaciones/301841/juegosonline/"
+)
+COLOMBIA_REGISTER_URL = COLOMBIA_COLJUEGOS_URL
+
+
+class ColombiaAdapter:
+    source_id = "colombia_coljuegos"
+    source_name = "Coljuegos (Colombia)"
+    jurisdiction = "Colombia"
+    source_url = COLOMBIA_COLJUEGOS_URL
+
+    def collect(
+        self,
+        domain: str,
+        company_names: Sequence[str] = (),
+        *,
+        timeout: int = 60,
+        html: Optional[str] = None,
+        payload: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        from .colombia_register import (
+            CONCESSION_TYPE,
+            SourceUnavailable as ColombiaSourceUnavailable,
+            ValidationError as ColombiaValidationError,
+            fetch_colombia_payload,
+            parse_colombia_register_payload,
+        )
+        warnings: List[str] = []
+        try:
+            full_payload = payload
+            if full_payload is None:
+                if html is not None:
+                    full_payload = {
+                        "source_url": self.source_url,
+                        "page": {
+                            "url": self.source_url,
+                            "html": html,
+                        },
+                    }
+                else:
+                    try:
+                        full_payload = fetch_colombia_payload(
+                            source_url=self.source_url,
+                            timeout=timeout,
+                        )
+                    except ColombiaSourceUnavailable as exc:
+                        return adapter_result(
+                            source_id=self.source_id,
+                            source_name=self.source_name,
+                            jurisdiction=self.jurisdiction,
+                            source_url=self.source_url,
+                            status="unavailable",
+                            reason=str(exc),
+                        )
+            try:
+                index = parse_colombia_register_payload(full_payload)
+            except (ColombiaSourceUnavailable, ColombiaValidationError) as exc:
+                return adapter_result(
+                    source_id=self.source_id,
+                    source_name=self.source_name,
+                    jurisdiction=self.jurisdiction,
+                    source_url=self.source_url,
+                    status="unavailable",
+                    reason=str(exc),
+                )
+            warnings.extend(index.get("warnings") or [])
+            records: List[Dict[str, Any]] = []
+            for licence in index.get("licences") or []:
+                domain_match = domain_matches(
+                    licence.get("domain_names") or [], domain
+                )
+                name_match = names_match(
+                    [licence.get("operator_name") or ""], company_names
+                )
+                if not (domain_match or name_match):
+                    continue
+                metadata = {
+                    "licence_id": licence.get("licence_id"),
+                    "licence_type": licence.get("licence_type"),
+                    "licence_type_key": licence.get("licence_type_key"),
+                    "operator_id": licence.get("operator_id"),
+                    "holder_name": licence.get("holder_name"),
+                    "contract_number": licence.get("contract_number"),
+                    "contract_number_raw": licence.get("contract_number_raw"),
+                    "raw_contract_text": licence.get("raw_contract_text"),
+                    "contract_text": licence.get("contract_text"),
+                    "contract_anchor_texts": list(
+                        licence.get("contract_anchor_texts") or []
+                    ),
+                    "contract_document_urls": list(
+                        licence.get("contract_document_urls") or []
+                    ),
+                    "contract_document_url": licence.get(
+                        "contract_document_url"
+                    ),
+                    "websites": list(licence.get("websites") or []),
+                    "website_status": licence.get("website_status"),
+                    "domain_names": list(licence.get("domain_names") or []),
+                    "invalid_websites": list(
+                        licence.get("invalid_websites") or []
+                    ),
+                    "excluded_website_links": list(
+                        licence.get("excluded_website_links") or []
+                    ),
+                    "contact_text": licence.get("contact_text"),
+                    "customer_service_text": licence.get(
+                        "customer_service_text"
+                    ),
+                    "contact_links": list(licence.get("contact_links") or []),
+                    "contact_emails": list(licence.get("contact_emails") or []),
+                    "contact_phones": list(licence.get("contact_phones") or []),
+                    "status_text": licence.get("status_text"),
+                    "source_row_index": licence.get("source_row_index"),
+                    "row_index": licence.get("row_index"),
+                    "source_row_number_raw": licence.get(
+                        "source_row_number_raw"
+                    ),
+                    "filter": index.get("filter") or {},
+                    "source_comparison_review_required": bool(
+                        licence.get("review_required")
+                    ),
+                    "review_reasons": list(
+                        licence.get("review_reasons") or []
+                    ),
+                }
+                record = make_license_record(
+                    source_id=self.source_id,
+                    source_name=self.source_name,
+                    jurisdiction=self.jurisdiction,
+                    holder_name=str(licence.get("operator_name") or ""),
+                    license_number=licence.get("contract_number"),
+                    license_type=str(
+                        licence.get("licence_type") or CONCESSION_TYPE
+                    ),
+                    status=str(licence.get("status") or "authorized"),
+                    activities=["Online gambling"],
+                    domains=list(licence.get("domain_names") or []),
+                    brand_names=[],
+                    issue_date=None,
+                    expiry_date=None,
+                    source_url=licence.get("source_url") or self.source_url,
+                    entity_match_basis=(
+                        "domain" if domain_match else "company_name"
+                    ),
+                    metadata=metadata,
+                )
+                if licence.get("review_required"):
+                    record["review_required"] = True
+                records.append(record)
+            return adapter_result(
+                source_id=self.source_id,
+                source_name=self.source_name,
+                jurisdiction=self.jurisdiction,
+                source_url=self.source_url,
+                status="completed" if records else "no_match",
+                records=records,
+                warnings=warnings,
+            )
+        except (ColombiaSourceUnavailable, ColombiaValidationError) as exc:
+            return adapter_result(
+                source_id=self.source_id,
+                source_name=self.source_name,
+                jurisdiction=self.jurisdiction,
+                source_url=self.source_url,
+                status="unavailable",
+                reason=str(exc),
+            )
+
+
+ColjuegosAdapter = ColombiaAdapter
+ColombiaColjuegosAdapter = ColombiaAdapter
+
+
+# ---------------------------------------------------------------------------
+# PAGCOR Philippines (PH): accredited gaming-system administrators PDF
+# ---------------------------------------------------------------------------
+
+PHILIPPINES_PAGCOR_URL = (
+    "https://www.pagcor.ph/regulatory/pdf/App%20Kits/"
+    "List-of-PAGCOR-Accredited-Gaming-System-Administrators-and-"
+    "Registered-Brands-and-Domain-Names-URLs.pdf"
+)
+PHILIPPINES_PAGCOR_REGISTER_URL = PHILIPPINES_PAGCOR_URL
+
+
+class PhilippinesAdapter:
+    source_id = "philippines_pagcor"
+    source_name = "Philippine Amusement and Gaming Corporation (PAGCOR)"
+    jurisdiction = "Philippines"
+    source_url = PHILIPPINES_PAGCOR_URL
+
+    def collect(
+        self,
+        domain: str,
+        company_names: Sequence[str] = (),
+        *,
+        timeout: int = 60,
+        text: Optional[str] = None,
+        pdf_bytes: Optional[bytes] = None,
+        payload: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        from .philippines_register import (
+            ACCREDITATION_TYPE,
+            SourceUnavailable as PhilippinesSourceUnavailable,
+            ValidationError as PhilippinesValidationError,
+            fetch_philippines_payload,
+            parse_philippines_register_payload,
+        )
+        warnings: List[str] = []
+        try:
+            full_payload = payload
+            if full_payload is None:
+                if text is not None or pdf_bytes is not None:
+                    document: Dict[str, Any] = {
+                        "url": self.source_url,
+                    }
+                    if text is not None:
+                        document["text"] = text
+                    if pdf_bytes is not None:
+                        document["pdf_bytes"] = pdf_bytes
+                    full_payload = {
+                        "source_url": self.source_url,
+                        "document": document,
+                    }
+                else:
+                    try:
+                        full_payload = fetch_philippines_payload(
+                            source_url=self.source_url,
+                            timeout=timeout,
+                        )
+                    except PhilippinesSourceUnavailable as exc:
+                        return adapter_result(
+                            source_id=self.source_id,
+                            source_name=self.source_name,
+                            jurisdiction=self.jurisdiction,
+                            source_url=self.source_url,
+                            status="unavailable",
+                            reason=str(exc),
+                        )
+            try:
+                index = parse_philippines_register_payload(full_payload)
+            except (PhilippinesSourceUnavailable, PhilippinesValidationError) as exc:
+                return adapter_result(
+                    source_id=self.source_id,
+                    source_name=self.source_name,
+                    jurisdiction=self.jurisdiction,
+                    source_url=self.source_url,
+                    status="unavailable",
+                    reason=str(exc),
+                )
+            warnings.extend(index.get("warnings") or [])
+            records: List[Dict[str, Any]] = []
+            for licence in index.get("licences") or []:
+                candidate_names = [
+                    licence.get("operator_name") or "",
+                    licence.get("legal_name") or "",
+                    licence.get("dba_name") or "",
+                    *(licence.get("aliases") or []),
+                ]
+                domain_match = domain_matches(
+                    licence.get("domain_names") or [], domain
+                )
+                name_match = names_match(candidate_names, company_names)
+                if not (domain_match or name_match):
+                    continue
+                metadata = {
+                    "licence_id": licence.get("licence_id"),
+                    "licence_type": licence.get("licence_type")
+                    or ACCREDITATION_TYPE,
+                    "licence_type_key": licence.get("licence_type_key"),
+                    "operator_id": licence.get("operator_id"),
+                    "legal_name": licence.get("legal_name"),
+                    "dba_name": licence.get("dba_name"),
+                    "aliases": list(licence.get("aliases") or []),
+                    "row_number": licence.get("row_number"),
+                    "source_row_index": licence.get("source_row_index"),
+                    "administrator_raw": licence.get("administrator_raw"),
+                    "status": licence.get("status"),
+                    "status_text": licence.get("status_text"),
+                    "suspension_status": licence.get("suspension_status"),
+                    "suspension_note_raw": licence.get("suspension_note_raw"),
+                    "suspension_note": licence.get("suspension_note"),
+                    "suspension_effective_date": licence.get(
+                        "suspension_effective_date"
+                    ),
+                    "suspension_end_date": licence.get("suspension_end_date"),
+                    "suspension_until_further_notice": bool(
+                        licence.get("suspension_until_further_notice")
+                    ),
+                    "game_offerings": list(
+                        licence.get("game_offerings") or []
+                    ),
+                    "main_brand": licence.get("main_brand"),
+                    "root_word": licence.get("root_word"),
+                    "sub_brands": list(licence.get("sub_brands") or []),
+                    "brand_names": list(licence.get("brand_names") or []),
+                    "website_status": licence.get("website_status"),
+                    "websites": list(licence.get("websites") or []),
+                    "invalid_websites": list(
+                        licence.get("invalid_websites") or []
+                    ),
+                    "duplicate_websites": list(
+                        licence.get("duplicate_websites") or []
+                    ),
+                    "domain_names": list(licence.get("domain_names") or []),
+                    "filter": index.get("filter") or {},
+                    "source_as_of_text": (index.get("filter") or {}).get(
+                        "source_as_of_text"
+                    ),
+                    "source_as_of_date": (index.get("filter") or {}).get(
+                        "source_as_of_date"
+                    ),
+                    "source_comparison_review_required": bool(
+                        licence.get("review_required")
+                    ),
+                    "review_reasons": list(
+                        licence.get("review_reasons") or []
+                    ),
+                }
+                record = make_license_record(
+                    source_id=self.source_id,
+                    source_name=self.source_name,
+                    jurisdiction=self.jurisdiction,
+                    holder_name=str(licence.get("operator_name") or ""),
+                    license_number=None,
+                    license_type=str(
+                        licence.get("licence_type") or ACCREDITATION_TYPE
+                    ),
+                    status=str(
+                        licence.get("status") or "accredited"
+                    ),
+                    activities=list(
+                        licence.get("game_offering_names") or []
+                    ),
+                    domains=list(licence.get("domain_names") or []),
+                    brand_names=list(licence.get("brand_names") or []),
+                    issue_date=None,
+                    expiry_date=None,
+                    source_url=licence.get("source_url") or self.source_url,
+                    entity_match_basis=(
+                        "domain" if domain_match else "company_name"
+                    ),
+                    metadata=metadata,
+                )
+                if licence.get("review_required"):
+                    record["review_required"] = True
+                records.append(record)
+            return adapter_result(
+                source_id=self.source_id,
+                source_name=self.source_name,
+                jurisdiction=self.jurisdiction,
+                source_url=self.source_url,
+                status="completed" if records else "no_match",
+                records=records,
+                warnings=warnings,
+            )
+        except (PhilippinesSourceUnavailable, PhilippinesValidationError) as exc:
+            return adapter_result(
+                source_id=self.source_id,
+                source_name=self.source_name,
+                jurisdiction=self.jurisdiction,
+                source_url=self.source_url,
+                status="unavailable",
+                reason=str(exc),
+            )
+
+
+PAGCORAdapter = PhilippinesAdapter
+PagcorAdapter = PhilippinesAdapter
+PhilippinesPAGCORAdapter = PhilippinesAdapter
+
+
+# ---------------------------------------------------------------------------
+# Gambling Division Gibraltar (GI): licence holders + approved brands PDFs
+# ---------------------------------------------------------------------------
+
+GIBRALTAR_REGISTER_URL = "https://www.gamblingdivision.gov.gi/licence-holders"
+
+
+class GibraltarAdapter:
+    source_id = "gibraltar_gambling_division"
+    source_name = "Gambling Division, HM Government of Gibraltar"
+    jurisdiction = "Gibraltar"
+    source_url = GIBRALTAR_REGISTER_URL
+
+    def collect(
+        self,
+        domain: str,
+        company_names: Sequence[str] = (),
+        *,
+        timeout: int = 60,
+        html: Optional[str] = None,
+        documents: Optional[Dict[str, Any]] = None,
+        payload: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        from .gibraltar_register import (
+            SourceUnavailable as GibraltarSourceUnavailable,
+            ValidationError as GibraltarValidationError,
+            fetch_gibraltar_payload,
+            parse_gibraltar_register_payload,
+        )
+        warnings: List[str] = []
+        try:
+            full_payload = payload
+            if full_payload is None:
+                if html is not None:
+                    full_payload = {
+                        "source_url": self.source_url,
+                        "page": {
+                            "url": self.source_url,
+                            "html": html,
+                        },
+                        "documents": documents or {},
+                    }
+                else:
+                    try:
+                        full_payload = fetch_gibraltar_payload(
+                            source_url=self.source_url,
+                            timeout=timeout,
+                        )
+                    except GibraltarSourceUnavailable as exc:
+                        return adapter_result(
+                            source_id=self.source_id,
+                            source_name=self.source_name,
+                            jurisdiction=self.jurisdiction,
+                            source_url=self.source_url,
+                            status="unavailable",
+                            reason=str(exc),
+                        )
+            try:
+                index = parse_gibraltar_register_payload(full_payload)
+            except (GibraltarSourceUnavailable, GibraltarValidationError) as exc:
+                return adapter_result(
+                    source_id=self.source_id,
+                    source_name=self.source_name,
+                    jurisdiction=self.jurisdiction,
+                    source_url=self.source_url,
+                    status="unavailable",
+                    reason=str(exc),
+                )
+            warnings.extend(index.get("warnings") or [])
+            records: List[Dict[str, Any]] = []
+            for operator in index.get("operators") or []:
+                candidate_names = [
+                    operator.get("operator_name") or "",
+                    operator.get("holder_name") or "",
+                    operator.get("legal_name") or "",
+                    *(operator.get("aliases") or []),
+                    *(operator.get("trading_names") or []),
+                    *(operator.get("former_names") or []),
+                    *(operator.get("pdf_document_entities") or []),
+                    operator.get("pdf_document_title") or "",
+                ]
+                domain_match = domain_matches(
+                    operator.get("domain_names") or [], domain
+                )
+                name_match = names_match(candidate_names, company_names)
+                if not (domain_match or name_match):
+                    continue
+                licences = list(operator.get("licences") or [])
+                licence_numbers = [
+                    str(item.get("license_number") or "")
+                    for item in licences
+                    if item.get("license_number")
+                ]
+                pdf_types = [
+                    str(item.get("licence_type_raw") or "")
+                    for item in licences
+                    if item.get("licence_type_raw")
+                ]
+                licence_types = (
+                    pdf_types
+                    if pdf_types
+                    else list(operator.get("licence_types") or [])
+                )
+                metadata = {
+                    "operator_id": operator.get("operator_id"),
+                    "section_key": operator.get("section_key"),
+                    "section_title": operator.get("section_title"),
+                    "scope_group": operator.get("scope_group"),
+                    "row_number": operator.get("row_number"),
+                    "source_row_index": operator.get("source_row_index"),
+                    "legal_name": operator.get("legal_name"),
+                    "aliases": list(operator.get("aliases") or []),
+                    "trading_names": list(operator.get("trading_names") or []),
+                    "former_names": list(operator.get("former_names") or []),
+                    "licence_types": licence_types,
+                    "licence_type_keys": list(operator.get("licence_type_keys") or []),
+                    "licences": licences,
+                    "licence_numbers": licence_numbers,
+                    "brand_names": list(operator.get("brand_names") or []),
+                    "whitelabel_names": list(operator.get("whitelabel_names") or []),
+                    "whitelabel_note": operator.get("whitelabel_note"),
+                    "brands_by_entity": list(operator.get("brands_by_entity") or []),
+                    "approved_brands_pdf_url": operator.get("approved_brands_pdf_url"),
+                    "approved_brands_document_status": operator.get(
+                        "approved_brands_document_status"
+                    ),
+                    "approved_brands_document_reason": operator.get(
+                        "approved_brands_document_reason"
+                    ),
+                    "pdf_document_title": operator.get("pdf_document_title"),
+                    "pdf_document_entities": list(
+                        operator.get("pdf_document_entities") or []
+                    ),
+                    "address": operator.get("address"),
+                    "telephone": operator.get("telephone"),
+                    "websites": list(operator.get("websites") or []),
+                    "domain_names": list(operator.get("domain_names") or []),
+                    "website_status": operator.get("website_status"),
+                    "content_as_from_text": operator.get("content_as_from_text"),
+                    "content_as_from_date": operator.get("content_as_from_date"),
+                    "effective_note_raw": operator.get("effective_note_raw"),
+                    "effective_date": operator.get("effective_date"),
+                    "filter": index.get("filter") or {},
+                    "source_comparison_review_required": bool(
+                        operator.get("review_required")
+                    ),
+                    "review_reasons": list(operator.get("review_reasons") or []),
+                }
+                record = make_license_record(
+                    source_id=self.source_id,
+                    source_name=self.source_name,
+                    jurisdiction=self.jurisdiction,
+                    holder_name=str(operator.get("operator_name") or ""),
+                    license_number=(
+                        licence_numbers[0] if licence_numbers else None
+                    ),
+                    license_type="; ".join(
+                        dict.fromkeys(value for value in licence_types if value)
+                    ),
+                    status="listed",
+                    activities=list(
+                        dict.fromkeys(value for value in licence_types if value)
+                    ),
+                    domains=list(operator.get("domain_names") or []),
+                    brand_names=list(operator.get("brand_names") or []),
+                    issue_date=None,
+                    expiry_date=None,
+                    source_url=(
+                        operator.get("approved_brands_pdf_url")
+                        or operator.get("source_url")
+                        or self.source_url
+                    ),
+                    entity_match_basis=(
+                        "domain" if domain_match else "company_name"
+                    ),
+                    metadata=metadata,
+                )
+                if operator.get("review_required"):
+                    record["review_required"] = True
+                records.append(record)
+            return adapter_result(
+                source_id=self.source_id,
+                source_name=self.source_name,
+                jurisdiction=self.jurisdiction,
+                source_url=self.source_url,
+                status="completed" if records else "no_match",
+                records=records,
+                warnings=warnings,
+            )
+        except (GibraltarSourceUnavailable, GibraltarValidationError) as exc:
+            return adapter_result(
+                source_id=self.source_id,
+                source_name=self.source_name,
+                jurisdiction=self.jurisdiction,
+                source_url=self.source_url,
+                status="unavailable",
+                reason=str(exc),
+            )
+
+
+GibraltarGamblingDivisionAdapter = GibraltarAdapter
+GibraltarGDAdapter = GibraltarAdapter
+GIAdapter = GibraltarAdapter
+
+
+# ---------------------------------------------------------------------------
+# Revenue Service of Georgia (GE): gambling business permits register API
+# ---------------------------------------------------------------------------
+
+GEORGIA_REGISTER_URL = "https://www.rs.ge/GamblingBusiness"
+
+
+def _georgia_compact_name(value: Any) -> str:
+    text = unicodedata.normalize("NFC", str(value or "")).casefold()
+    return re.sub(r"[_\W]+", "", text, flags=re.UNICODE)
+
+
+def _georgia_names_match(
+    candidate_names: Sequence[str], target_names: Sequence[str]
+) -> bool:
+    candidates = [
+        _georgia_compact_name(item)
+        for item in candidate_names
+        if _georgia_compact_name(item)
+    ]
+    if not candidates:
+        return False
+    for target in target_names:
+        target_compact = _georgia_compact_name(target)
+        if not target_compact:
+            continue
+        for candidate in candidates:
+            if candidate == target_compact:
+                return True
+            shorter, longer = (
+                (candidate, target_compact)
+                if len(candidate) <= len(target_compact)
+                else (target_compact, candidate)
+            )
+            if (
+                len(shorter) >= 6
+                and len(shorter) / max(1, len(longer)) >= 0.75
+                and shorter in longer
+            ):
+                return True
+    return False
+
+
+class GeorgiaAdapter:
+    source_id = "georgia_revenue_service"
+    source_name = "Revenue Service of Georgia (Gambling Business Permits Registry)"
+    jurisdiction = "Georgia"
+    source_url = GEORGIA_REGISTER_URL
+
+    def collect(
+        self,
+        domain: str,
+        company_names: Sequence[str] = (),
+        *,
+        timeout: int = 60,
+        html: Optional[str] = None,
+        rows: Optional[Sequence[Dict[str, Any]]] = None,
+        api_response: Optional[Dict[str, Any]] = None,
+        payload: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        from .georgia_register import (
+            API_FIELDS,
+            SourceUnavailable as GeorgiaSourceUnavailable,
+            ValidationError as GeorgiaValidationError,
+            fetch_georgia_payload,
+            parse_georgia_register_payload,
+        )
+        warnings: List[str] = []
+        try:
+            full_payload = payload
+            if full_payload is None:
+                if html is not None or rows is not None or api_response is not None:
+                    page_html = html or (
+                        "<html><head><title>GamblingBusiness</title></head>"
+                        "<body><div id='jsGridGamblingBusiness'></div></body></html>"
+                    )
+                    if api_response is not None:
+                        api_obj = api_response
+                    elif rows is not None:
+                        api_obj = {
+                            "fields": list(API_FIELDS),
+                            "rows": list(rows),
+                            "summary_count": len(rows),
+                        }
+                    else:
+                        api_obj = {}
+                    full_payload = {
+                        "source_url": self.source_url,
+                        "page": {"url": self.source_url, "html": page_html},
+                        "api": api_obj,
+                    }
+                else:
+                    try:
+                        full_payload = fetch_georgia_payload(
+                            source_url=self.source_url,
+                            timeout=timeout,
+                        )
+                    except GeorgiaSourceUnavailable as exc:
+                        return adapter_result(
+                            source_id=self.source_id,
+                            source_name=self.source_name,
+                            jurisdiction=self.jurisdiction,
+                            source_url=self.source_url,
+                            status="unavailable",
+                            reason=str(exc),
+                        )
+            try:
+                index = parse_georgia_register_payload(full_payload)
+            except (GeorgiaSourceUnavailable, GeorgiaValidationError) as exc:
+                return adapter_result(
+                    source_id=self.source_id,
+                    source_name=self.source_name,
+                    jurisdiction=self.jurisdiction,
+                    source_url=self.source_url,
+                    status="unavailable",
+                    reason=str(exc),
+                )
+            warnings.extend(index.get("warnings") or [])
+            target_ids = {
+                str(name).strip() for name in company_names
+                if str(name).strip().isdigit()
+            }
+            records: List[Dict[str, Any]] = []
+            for operator in index.get("operators") or []:
+                company_id = str(operator.get("company_id") or "")
+                id_match = bool(company_id and company_id in target_ids)
+                candidate_names = [
+                    operator.get("operator_name") or "",
+                    operator.get("holder_name") or "",
+                    operator.get("name_without_legal_form") or "",
+                    *(operator.get("operator_name_variants") or []),
+                ]
+                name_match = _georgia_names_match(
+                    candidate_names, company_names
+                ) or names_match(candidate_names, company_names)
+                if not (id_match or name_match):
+                    continue
+                matched_by = "company_id" if id_match else "company_name"
+                for licence in operator.get("licences") or []:
+                    metadata = {
+                        "licence_id": licence.get("licence_id"),
+                        "operator_id": operator.get("operator_id"),
+                        "company_id": company_id,
+                        "company_id_type": operator.get("company_id_type"),
+                        "legal_form_raw": operator.get("legal_form_raw"),
+                        "legal_form": operator.get("legal_form"),
+                        "legal_form_english": operator.get("legal_form_english"),
+                        "name_without_legal_form": operator.get("name_without_legal_form"),
+                        "permit_class_raw": licence.get("permit_class_raw"),
+                        "permit_class_key": licence.get("permit_class_key"),
+                        "permit_class_english": licence.get("permit_class_english"),
+                        "permit_class_scope": licence.get("permit_class_scope"),
+                        "permit_class_category": licence.get("permit_class_category"),
+                        "permit_number": licence.get("permit_number"),
+                        "permit_number_prefix": licence.get("permit_number_prefix"),
+                        "permit_number_sequence": licence.get("permit_number_sequence"),
+                        "term_start_date": licence.get("term_start_date"),
+                        "term_start_date_raw": licence.get("term_start_date_raw"),
+                        "term_end_date": licence.get("term_end_date"),
+                        "term_end_date_raw": licence.get("term_end_date_raw"),
+                        "term_years": licence.get("term_years"),
+                        "address": licence.get("address"),
+                        "permit_count": operator.get("permit_count"),
+                        "permit_numbers": list(operator.get("permit_numbers") or []),
+                        "matched_by": matched_by,
+                        "filter": index.get("filter") or {},
+                        "source_comparison_review_required": bool(
+                            licence.get("review_required")
+                            or operator.get("review_required")
+                        ),
+                        "review_reasons": list(
+                            licence.get("review_reasons") or []
+                        ),
+                    }
+                    record = make_license_record(
+                        source_id=self.source_id,
+                        source_name=self.source_name,
+                        jurisdiction=self.jurisdiction,
+                        holder_name=str(operator.get("operator_name") or ""),
+                        license_number=licence.get("permit_number"),
+                        license_type=str(
+                            licence.get("permit_class_raw")
+                            or licence.get("permit_class_english")
+                            or ""
+                        ),
+                        activities=[
+                            value for value in [
+                                licence.get("permit_class_english"),
+                                licence.get("permit_class_raw"),
+                            ] if value
+                        ],
+                        status=str(licence.get("status") or "listed"),
+                        domains=[],
+                        brand_names=[],
+                        issue_date=licence.get("term_start_date"),
+                        expiry_date=licence.get("term_end_date"),
+                        source_url=self.source_url,
+                        entity_match_basis="company_name",
+                        metadata=metadata,
+                    )
+                    if licence.get("review_required") or operator.get(
+                        "review_required"
+                    ):
+                        record["review_required"] = True
+                    records.append(record)
+            return adapter_result(
+                source_id=self.source_id,
+                source_name=self.source_name,
+                jurisdiction=self.jurisdiction,
+                source_url=self.source_url,
+                status="completed" if records else "no_match",
+                records=records,
+                warnings=warnings,
+            )
+        except (GeorgiaSourceUnavailable, GeorgiaValidationError) as exc:
+            return adapter_result(
+                source_id=self.source_id,
+                source_name=self.source_name,
+                jurisdiction=self.jurisdiction,
+                source_url=self.source_url,
+                status="unavailable",
+                reason=str(exc),
+            )
+
+
+GeorgiaRevenueServiceAdapter = GeorgiaAdapter
+GeorgiaRSAdapter = GeorgiaAdapter
+GEAdapter = GeorgiaAdapter
+
+
+# ---------------------------------------------------------------------------
+# PlayCity Ukraine (UA): online casino, poker and bookmaking licence register
+# ---------------------------------------------------------------------------
+
+UKRAINE_PLAY_CITY_URL = "https://playcity.gov.ua/"
+
+
+def _ukraine_compact_name(value: Any) -> str:
+    text = unicodedata.normalize("NFC", str(value or "")).casefold()
+    return re.sub(r"[_\W]+", "", text, flags=re.UNICODE)
+
+
+def _ukraine_names_match(
+    candidate_names: Sequence[str], target_names: Sequence[str]
+) -> bool:
+    candidates = [
+        _ukraine_compact_name(item)
+        for item in candidate_names
+        if _ukraine_compact_name(item)
+    ]
+    if not candidates:
+        return False
+    for target in target_names:
+        target_compact = _ukraine_compact_name(target)
+        if not target_compact or len(target_compact) < 4:
+            continue
+        for candidate in candidates:
+            if candidate == target_compact:
+                return True
+            shorter, longer = (
+                (candidate, target_compact)
+                if len(candidate) <= len(target_compact)
+                else (target_compact, candidate)
+            )
+            if (
+                len(shorter) >= 6
+                and len(shorter) / max(1, len(longer)) >= 0.75
+                and shorter in longer
+            ):
+                return True
+    return False
+
+
+class UkraineAdapter:
+    source_id = "ukraine_playcity"
+    source_name = "PlayCity — State Agency of Ukraine for Control over Gambling and Lotteries"
+    jurisdiction = "Ukraine"
+    source_url = UKRAINE_PLAY_CITY_URL
+
+    def collect(
+        self,
+        domain: str,
+        company_names: Sequence[str] = (),
+        *,
+        timeout: int = 60,
+        page_html: Optional[str] = None,
+        text: Optional[str] = None,
+        pdf_bytes: Optional[bytes] = None,
+        payload: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        from .ukraine_register import (
+            PLAY_CITY_URL,
+            SourceUnavailable as UkraineSourceUnavailable,
+            ValidationError as UkraineValidationError,
+            fetch_ukraine_payload,
+            parse_ukraine_register_payload,
+        )
+        warnings: List[str] = []
+        try:
+            full_payload = payload
+            if full_payload is None:
+                if page_html is not None or text is not None or pdf_bytes is not None:
+                    register_link_url = (
+                        "https://drive.google.com/file/d/"
+                        "1nJZ74uzmWzxZsERaVv29QsEYURWweAAk/view"
+                    )
+                    homepage_html = page_html or (
+                        "<!doctype html><html><head>"
+                        "<title>Державне агентство України ПлейСіті</title>"
+                        "</head><body>"
+                        "<p>Шукайте інформацію про ліцензії у реєстрі</p>"
+                        f'<a href="{register_link_url}">Переглянути інформацію</a>'
+                        "</body></html>"
+                    )
+                    document: Dict[str, Any] = {"url": register_link_url}
+                    if text is not None:
+                        document["text"] = text
+                    if pdf_bytes is not None:
+                        document["pdf_bytes"] = pdf_bytes
+                    full_payload = {
+                        "source_url": self.source_url,
+                        "page": {"url": self.source_url, "html": homepage_html},
+                        "document": document,
+                    }
+                else:
+                    try:
+                        full_payload = fetch_ukraine_payload(
+                            source_url=self.source_url,
+                            timeout=timeout,
+                        )
+                    except UkraineSourceUnavailable as exc:
+                        return adapter_result(
+                            source_id=self.source_id,
+                            source_name=self.source_name,
+                            jurisdiction=self.jurisdiction,
+                            source_url=self.source_url,
+                            status="unavailable",
+                            reason=str(exc),
+                        )
+            try:
+                index = parse_ukraine_register_payload(full_payload)
+            except (UkraineSourceUnavailable, UkraineValidationError) as exc:
+                return adapter_result(
+                    source_id=self.source_id,
+                    source_name=self.source_name,
+                    jurisdiction=self.jurisdiction,
+                    source_url=self.source_url,
+                    status="unavailable",
+                    reason=str(exc),
+                )
+            warnings.extend(index.get("warnings") or [])
+            target_ids = {
+                str(name).strip() for name in company_names
+                if str(name).strip().isdigit()
+            }
+            records: List[Dict[str, Any]] = []
+            for operator in index.get("operators") or []:
+                company_id = str(operator.get("company_id") or "")
+                id_match = bool(company_id and company_id in target_ids)
+                candidate_names = [
+                    operator.get("operator_name") or "",
+                    operator.get("holder_name") or "",
+                    *(operator.get("operator_name_variants") or []),
+                    *(operator.get("brand_names") or []),
+                ]
+                name_match = _ukraine_names_match(
+                    candidate_names, company_names
+                ) or names_match(candidate_names, company_names)
+                domain_match = domain_matches(
+                    operator.get("domain_names") or [], domain
+                )
+                if not (id_match or name_match or domain_match):
+                    continue
+                matched_by = (
+                    "company_id" if id_match else (
+                        "domain" if domain_match else "company_name"
+                    )
+                )
+                for licence in operator.get("licences") or []:
+                    metadata = {
+                        "licence_id": licence.get("licence_id"),
+                        "operator_id": operator.get("operator_id"),
+                        "company_id": company_id,
+                        "company_id_type": operator.get("company_id_type"),
+                        "legal_form_raw": operator.get("legal_form_raw"),
+                        "legal_form": operator.get("legal_form"),
+                        "section_key": licence.get("section_key"),
+                        "section_title": licence.get("section_title"),
+                        "section_heading_raw": licence.get("section_heading_raw"),
+                        "row_number": licence.get("row_number"),
+                        "source_row_index": licence.get("source_row_index"),
+                        "location": licence.get("location"),
+                        "decision_date": licence.get("decision_date"),
+                        "decision_date_raw": licence.get("decision_date_raw"),
+                        "decision_number": licence.get("decision_number"),
+                        "issuing_decision": licence.get("issuing_decision"),
+                        "decisions": list(licence.get("decisions") or []),
+                        "decision_count": licence.get("decision_count"),
+                        "issue_date": licence.get("issue_date"),
+                        "issue_date_raw": licence.get("issue_date_raw"),
+                        "issue_dates": list(licence.get("issue_dates") or []),
+                        "status": licence.get("status"),
+                        "status_text": licence.get("status_text"),
+                        "status_wording": licence.get("status_wording"),
+                        "status_wording_segments": list(
+                            licence.get("status_wording_segments") or []
+                        ),
+                        "original_wording": licence.get("original_wording"),
+                        "raw_row_text": licence.get("raw_row_text"),
+                        "brand_names": list(licence.get("brand_names") or []),
+                        "websites": list(licence.get("websites") or []),
+                        "domain_names": list(licence.get("domain_names") or []),
+                        "source_document_url": licence.get("source_document_url"),
+                        "matched_by": matched_by,
+                        "filter": index.get("filter") or {},
+                        "source_comparison_review_required": bool(
+                            licence.get("review_required")
+                            or operator.get("review_required")
+                        ),
+                        "review_reasons": list(
+                            licence.get("review_reasons") or []
+                        ),
+                    }
+                    record = make_license_record(
+                        source_id=self.source_id,
+                        source_name=self.source_name,
+                        jurisdiction=self.jurisdiction,
+                        holder_name=str(operator.get("operator_name") or ""),
+                        license_number=None,
+                        license_type=str(
+                            licence.get("section_title")
+                            or licence.get("section_heading_raw")
+                            or ""
+                        ),
+                        activities=[
+                            value for value in [
+                                licence.get("section_title"),
+                                licence.get("section_heading_raw"),
+                            ] if value
+                        ],
+                        status=str(licence.get("status") or "listed"),
+                        domains=list(licence.get("domain_names") or []),
+                        brand_names=list(licence.get("brand_names") or []),
+                        issue_date=licence.get("issue_date"),
+                        expiry_date=None,
+                        source_url=PLAY_CITY_URL,
+                        entity_match_basis=matched_by,
+                        metadata=metadata,
+                    )
+                    if licence.get("review_required") or operator.get(
+                        "review_required"
+                    ):
+                        record["review_required"] = True
+                    records.append(record)
+            return adapter_result(
+                source_id=self.source_id,
+                source_name=self.source_name,
+                jurisdiction=self.jurisdiction,
+                source_url=self.source_url,
+                status="completed" if records else "no_match",
+                records=records,
+                warnings=warnings,
+            )
+        except (UkraineSourceUnavailable, UkraineValidationError) as exc:
+            return adapter_result(
+                source_id=self.source_id,
+                source_name=self.source_name,
+                jurisdiction=self.jurisdiction,
+                source_url=self.source_url,
+                status="unavailable",
+                reason=str(exc),
+            )
+
+
+UkrainePlaycityAdapter = UkraineAdapter
+UkrainePlayCityAdapter = UkraineAdapter
+PlayCityAdapter = UkraineAdapter
+
+
+# ---------------------------------------------------------------------------
 # Estonian Tax and Customs Board (EMTA): official HTML operator list
 # ---------------------------------------------------------------------------
 
@@ -2624,5 +3686,10 @@ def get_adapters() -> List[Any]:
         SpainAdapter(),
         BelgiumAdapter(),
         GermanyAdapter(),
+        ColombiaAdapter(),
+        PhilippinesAdapter(),
+        GibraltarAdapter(),
+        GeorgiaAdapter(),
+        UkraineAdapter(),
         EstoniaAdapter(),
     ]
