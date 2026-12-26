@@ -453,7 +453,10 @@ def resolve_game_card(
             provider = resolve_provider_name(artwork_game.get("provider"), regs) or artwork_game.get("provider")
             resolution_status = "matched"
             resolution_basis = "artwork_alias"
-        elif existing_provider and existing_basis in {"artwork_provider_hint", "provider_code_rule", "artwork_title_rule", "title_rule"}:
+        elif existing_provider and existing_basis in {
+            "artwork_provider_hint", "provider_code_rule",
+            "artwork_title_rule", "title_rule", "operator_provider_field",
+        }:
             provider = existing_provider
             resolution_status = "matched"
             resolution_basis = "existing_extraction_hint"

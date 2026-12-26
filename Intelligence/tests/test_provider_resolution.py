@@ -131,6 +131,65 @@ class ProviderResolutionTests(unittest.TestCase):
         self.assertEqual(result["summary"]["unresolved_provider_labels"], len(unresolved))
         self.assertTrue(all(row["review_required"] for row in unresolved))
 
+    def test_operator_listed_studios_and_blocked_sports_widget_lead(self):
+        results = {
+            "igaming_stack": {
+                "findings": [{
+                    "provider": "Sportradar",
+                    "component": "sports_widget",
+                    "category": "platform_pam_sportsbook",
+                    "state": "request_blocked",
+                    "signals": [{"rule": "sr", "observations": ["http_403"]}],
+                }]
+            },
+            "contextual_evidence": {
+                "provider_listings": [
+                    {
+                        "provider_label": "Playson",
+                        "registry_provider": "Playson",
+                        "listing_type": "provider_path_card",
+                        "page_url": "https://example.com/slots",
+                        "scope": "casino",
+                        "market_scope": "en",
+                        "evidence_state": "operator_disclosure",
+                    },
+                    {
+                        "provider_label": "Hacksaw",
+                        "registry_provider": "Hacksaw Gaming",
+                        "listing_type": "provider_path_card",
+                        "page_url": "https://example.com/slots",
+                        "scope": "casino",
+                        "market_scope": "en",
+                        "evidence_state": "operator_disclosure",
+                    },
+                ],
+                "game_cards": [],
+                "provider_filters": [],
+            },
+        }
+        result = build_provider_resolution("example.com", results)
+        playson = result["providers"]["Playson"]
+        self.assertEqual(playson["kind"], "game_supplier")
+        self.assertEqual(playson["deployment_status"], "operator_disclosed")
+        self.assertEqual(
+            playson["operator_listing_status"],
+            "listed_by_operator_not_technically_confirmed",
+        )
+        self.assertEqual(
+            playson["relationship_stages"]["technical_delivery"], "not_observed"
+        )
+        self.assertIn("Hacksaw Gaming", result["providers"])
+        sportradar = result["providers"]["Sportradar"]
+        self.assertEqual(sportradar["deployment_status"], "request_blocked")
+        self.assertTrue(sportradar["blocked_request_observed"])
+        self.assertEqual(
+            sportradar["relationship_stages"]["technical_delivery"],
+            "attempted_blocked",
+        )
+        self.assertEqual(
+            sportradar["relationship_stages"]["commercial_contract"], "unverified"
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

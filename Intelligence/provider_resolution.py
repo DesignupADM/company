@@ -55,6 +55,9 @@ _TECH_DISPLAY_NAMES = {
     "jquery": "jQuery",
     "vue": "Vue.js",
     "google-tag-manager": "Google Tag Manager",
+    "onetrust": "OneTrust",
+    "new-relic": "New Relic",
+    "survicate": "Survicate",
     "react": "React",
     "angular": "Angular",
 }
@@ -253,6 +256,9 @@ def build_provider_resolution(
         if state in _TECH_EVIDENCE_STATES:
             evidence_state = "technical_observation"
             source_conf = "high"
+        elif state in {"request_blocked", "endpoint_blocked"}:
+            evidence_state = "technical_observation"
+            source_conf = "medium"
         elif state in {"endpoint_observed"}:
             evidence_state = "endpoint_observation"
             source_conf = "high"
@@ -512,13 +518,24 @@ def build_provider_resolution(
             "technical_observation", "endpoint_observation",
         }
         has_technical = any(
-            row["source"] in {"igaming_stack", "tech_stack"} and row["evidence_state"] in technical_states
+            row["source"] in {"igaming_stack", "tech_stack"}
+            and row["evidence_state"] in technical_states
+            and not (
+                isinstance(row.get("detail"), dict)
+                and row["detail"].get("state") in {"request_blocked", "endpoint_blocked"}
+            )
             for row in rows
         )
         has_terminal_technical = any(
             row["source"] == "igaming_stack"
             and isinstance(row.get("detail"), dict)
             and row["detail"].get("state") in _TECH_EVIDENCE_STATES
+            for row in rows
+        )
+        has_blocked_request = any(
+            row["source"] == "igaming_stack"
+            and isinstance(row.get("detail"), dict)
+            and row["detail"].get("state") in {"request_blocked", "endpoint_blocked"}
             for row in rows
         )
         has_catalogue = any(
@@ -538,6 +555,8 @@ def build_provider_resolution(
             deployment_status = "technically_observed"
         elif has_technical and rows and any(row["source"] == "tech_stack" for row in rows):
             deployment_status = "technically_observed"
+        elif has_blocked_request:
+            deployment_status = "request_blocked"
         elif has_catalogue:
             deployment_status = "catalogue_observed"
         elif has_operator_disclosure:
@@ -566,7 +585,11 @@ def build_provider_resolution(
             kind = "technology_provider"
 
         stages = {
-            "technical_delivery": "observed" if has_technical or has_terminal_technical else "not_observed",
+            "technical_delivery": (
+                "observed" if has_technical or has_terminal_technical else (
+                    "attempted_blocked" if has_blocked_request else "not_observed"
+                )
+            ),
             "catalogue_observation": "observed" if has_catalogue else "not_observed",
             "operator_disclosure": "observed" if has_operator_disclosure else "not_observed",
             "named_game_attribution": "observed" if has_named_game else "not_observed",
@@ -591,6 +614,12 @@ def build_provider_resolution(
             ],
             "relationship_stages": stages,
             "deployment_status": deployment_status,
+            "operator_listing_status": (
+                "listed_by_operator_not_technically_confirmed"
+                if has_operator_disclosure and not has_terminal_technical
+                else "not_observed"
+            ),
+            "blocked_request_observed": has_blocked_request,
             "integration_confidence": integration_confidence,
             "source_confidence": source_conf,
             "entity_match_confidence": entity_conf,
@@ -633,6 +662,8 @@ def build_provider_resolution(
                 "commercial_contract": "unverified",
             },
             "deployment_status": "operator_disclosed",
+            "operator_listing_status": "listed_by_operator_not_technically_confirmed",
+            "blocked_request_observed": False,
             "integration_confidence": "low",
             "source_confidence": "medium",
             "entity_match_confidence": "low",

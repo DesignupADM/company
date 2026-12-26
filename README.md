@@ -170,7 +170,8 @@ Intelligence/
   report_builder.py        # final_report.json assembly
   evidence.py              # shared bounded evidence-record model
   evidence_normalizer.py   # shared redacted capture/request observation layer
-  scope_discovery.py       # two-pass scope gap assessment and targeted URLs
+  scope_discovery.py       # sitemap/navigation scope discovery and targeted URLs
+  sitemap_discovery.py     # robots.txt / sitemap index / urlset parser
   catalogue_resolution.py  # reusable game/artwork/operator-code resolution
   provider_resolution.py   # canonical provider merge and relationship stages
   enrichment_planner.py    # selective, cache-aware research actions
@@ -228,6 +229,7 @@ Secrets are kept in git-ignored `.env` files (mode `600`, never committed):
 
 ```bash
 WEBSHARE_PROXY_LIST_URL=https://proxy.webshare.io/api/v2/proxy/list/download/...
+WEBSHARE_PROXY_COUNTRY_CODES=GE   # optional ISO country filter for proxy list (e.g. GE)
 BROWSERLESS_TOKEN=...
 DEEPSEEK_API_KEY=...
 EXA_API_KEY=...
@@ -765,6 +767,25 @@ snapshot intact and are recorded under `failed/`. The per-domain
 `GeorgiaAdapter` matches by company ID or holder name (including Georgian
 script and legal-form variants) and is routed through
 `georgia_revenue_service`.
+
+### Sitemap-driven scoped collection
+
+During the initial Scrapy pass the company spider fetches `robots.txt`, follows
+same-site `Sitemap:` directives (including nested sitemap indexes) and captures
+the XML sitemap artifacts under `data/<domain>/raw/`. `Intelligence/sitemap_discovery.py`
+parses those bounded artifacts and `Intelligence/scope_discovery.py` classifies
+exact sitemap URLs into casino, sports, promotions, loyalty, terms, provider
+filter and other scoped targets. Public filter/locale query parameters are
+preserved for exact target URLs while sensitive query keys (tokens, sessions,
+emails and visitor identifiers) are dropped. The spider captures sitemap XML artifacts (configurable via
+`SITEMAP_DISCOVERY_ENABLED`, `SITEMAP_MAX_FILES` and `SITEMAP_MAX_DEPTH`), and
+Pass B uses prioritized page discovery (`Intelligence/page_discovery.py`) to
+select exact URLs for terms, sportsbook/live betting, slots/provider filters,
+live casino, payments, promotions/loyalty/tournaments and privacy/cookies.
+Each selected page is captured with a full per-page Playwright network HAR
+(up to `NETWORK_HAR_MAX_PAGES_PER_DOMAIN`) in addition to the Scrapy HTML/HAR.
+Sitemap index children, scope counts, priority-page findings and selected URLs
+are persisted in `analysis/scope_discovery.json` and `analysis/page_discovery.json`.
 
 The Ukraine (UA) scraper follows the UA direction in
 `igaming-licence-sources.md`. It reads the official PlayCity homepage

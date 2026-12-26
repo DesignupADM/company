@@ -218,13 +218,8 @@ SUPPLIER_RELATIONSHIPS_SCHEMA: Dict[str, Any] = {
             "type": "array",
             "maxItems": 10,
             "items": {
-                "type": "object",
-                "properties": {
-                    "from_platform": {"type": "string"},
-                    "to_platform": {"type": "string"},
-                    "date": {"type": "string"},
-                    "details": {"type": "string"},
-                },
+                "type": "string",
+                "description": "Technology or supplier migration with dates and source details.",
             },
         },
         "commercial_notes": {

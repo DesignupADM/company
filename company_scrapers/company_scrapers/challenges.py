@@ -151,7 +151,8 @@ def is_age_verification_response(response) -> bool:
     if any(keyword in title for keyword in age_title_keywords):
         return True
 
-    # Body-based signs
+    # Body-based signs. Only inspect compact documents: large real content
+    # pages commonly contain "18+" / "over 18" responsible-gambling footers.
     body_age_keywords = (
         "you must be 21",
         "you must be 18",
@@ -163,7 +164,9 @@ def is_age_verification_response(response) -> bool:
         "age restricted",
         "legal drinking age",
     )
-    if any(keyword in body_lower for keyword in body_age_keywords):
+    if len(body_lower) <= 150000 and any(
+        keyword in body_lower for keyword in body_age_keywords
+    ):
         return True
 
     return False

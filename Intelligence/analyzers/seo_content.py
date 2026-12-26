@@ -14,6 +14,12 @@ from pathlib import Path
 from typing import Any, Dict, List
 from urllib.parse import urlsplit
 
+_IGNORED_PROFILE_DOMAINS = (
+    "facebook.com", "instagram.com", "linkedin.com", "youtube.com",
+    "twitter.com", "x.com", "tiktok.com", "pinterest.com", "t.me",
+    "telegram.me", "wa.me", "whatsapp.com", "hirehive.com",
+)
+
 
 def _strip_tags(text: str) -> str:
     """Remove HTML tags and entities from text."""
@@ -79,7 +85,7 @@ def _iter_json_ld_urls(value: Any) -> List[str]:
         for item in value:
             urls.extend(_iter_json_ld_urls(item))
     elif isinstance(value, dict):
-        for key in ("url", "sameAs", "logo"):
+        for key in ("url", "logo"):
             item = value.get(key)
             if isinstance(item, str) and item.startswith(("http://", "https://")):
                 urls.append(item)
@@ -125,6 +131,12 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
                 if not declared_host:
                     return
                 if _domain_matches(declared_host, expected_domain):
+                    return
+                bare = declared_host[4:] if declared_host.startswith("www.") else declared_host
+                if any(
+                    bare == ignored or bare.endswith("." + ignored)
+                    for ignored in _IGNORED_PROFILE_DOMAINS
+                ):
                     return
                 entry = {
                     "page_file": html_path.name,

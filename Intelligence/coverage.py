@@ -134,15 +134,70 @@ def build_coverage(
             value = str(row.get("scope") or "")
             if value and value != "other":
                 expected_scopes.add(value)
-    if set(complete_scopes) <= {"home"}:
+    page_plan = results.get("page_discovery") if isinstance(results.get("page_discovery"), dict) else {}
+    if not page_plan:
+        page_plan = scope_plan.get("page_discovery") if isinstance(scope_plan.get("page_discovery"), dict) else {}
+    page_missing_notes = []
+    page_targets_by_scope: Dict[str, List[str]] = {}
+    for row in (page_plan.get("priorities") or []):
+        if not isinstance(row, dict):
+            continue
+        page_status = str(row.get("status") or "")
+        value = str(row.get("scope") or "")
+        for target in row.get("selected_targets") or []:
+            if not isinstance(target, dict):
+                continue
+            url = str(target.get("url") or "").strip()
+            if url and url not in page_targets_by_scope.setdefault(value, []):
+                page_targets_by_scope[value].append(url)
+        if value and value != "other":
+            expected_scopes.add(value)
+        if page_status in {"not_found", "login_required_or_private"} and value and value != "other":
+            page_missing_notes.append(
+                f"Priority page '{row.get('label') or row.get('category')}' is {page_status.replace('_', ' ')}."
+            )
+    if scope_plan or set(complete_scopes) <= {"home"}:
         expected_scopes.update(_BASELINE_OPERATOR_SCOPES)
-    missing_scopes = sorted(expected_scopes - set(complete_scopes))
+    captured_scope_set = {
+        str(row.get("scope") or "other")
+        for row in substantive
+        if row.get("scope") not in {None, "", "other"}
+    }
+    complete_scope_set = set(complete_scopes)
+    partially_captured_scopes = sorted(
+        (expected_scopes & captured_scope_set) - complete_scope_set
+    )
+    missing_scopes = sorted(
+        expected_scopes - complete_scope_set - set(partially_captured_scopes)
+    )
+    partial_scope_pages: Dict[str, List[Dict[str, Any]]] = {}
+    for row in substantive:
+        scope = str(row.get("scope") or "other")
+        if scope not in partially_captured_scopes:
+            continue
+        page_url = ""
+        targets = page_targets_by_scope.get(scope) or []
+        if targets:
+            if len(targets) == 1:
+                page_url = targets[0]
+            else:
+                target_guess = str(row.get("capture_id") or "").replace("__", "/")
+                page_url = next(
+                    (url for url in targets if url.split("://", 1)[-1].split("/", 1)[-1].strip("/").replace("/", "_") in target_guess),
+                    targets[0],
+                )
+        partial_scope_pages.setdefault(scope, []).append({
+            "capture_id": row.get("capture_id"),
+            "page_url": page_url,
+            "reason": row.get("reason"),
+            "warnings": list(row.get("warnings") or []),
+        })
     scope_coverage = (
-        round(len(set(complete_scopes) & expected_scopes) / len(expected_scopes), 4)
+        round(len(complete_scope_set & expected_scopes) / len(expected_scopes), 4)
         if expected_scopes else capture_ratio
     )
     effective_ratio = round(min(capture_ratio, scope_coverage), 4)
-    if missing_scopes and status == "complete":
+    if (missing_scopes or partially_captured_scopes) and status == "complete":
         status = "partial"
 
     notes = [
@@ -155,6 +210,24 @@ def build_coverage(
         notes.append(
             "Expected operator scopes not yet captured: " + ", ".join(missing_scopes) + "."
         )
+    if partially_captured_scopes:
+        notes.append(
+            "Partly captured scopes: " + ", ".join(partially_captured_scopes) + "."
+        )
+        for scope in partially_captured_scopes:
+            for row in partial_scope_pages.get(scope, []):
+                page_label = row.get("page_url") or row.get("capture_id") or "unknown page"
+                reason_bits = []
+                if row.get("reason"):
+                    reason_bits.append(str(row.get("reason")))
+                if row.get("warnings"):
+                    reason_bits.extend(str(item) for item in row.get("warnings") or [])
+                reason = ", ".join(dict.fromkeys(reason_bits)) or "incomplete"
+                notes.append(
+                    f"Scope '{scope}' is partly captured; missing/incomplete page: "
+                    f"{page_label} ({reason})."
+                )
+    notes.extend(page_missing_notes)
     return {
         "schema": SCHEMA,
         "domain": domain,
@@ -171,9 +244,11 @@ def build_coverage(
         "scope_coverage": scope_coverage,
         "captured_scopes": captured_scope_rows,
         "complete_scopes": complete_scopes,
+        "partially_captured_scopes": partially_captured_scopes,
+        "partial_scope_pages": partial_scope_pages,
         "expected_scopes": sorted(expected_scopes),
         "missing_scopes": missing_scopes,
-        "limited_scope": bool(missing_scopes),
+        "limited_scope": bool(missing_scopes or partially_captured_scopes),
         "collection_success": len(completed) > 0,
         "captures": substantive,
         "notes": notes,

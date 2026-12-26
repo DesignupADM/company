@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from Intelligence.runners.exa_runner import (
+    SUPPLIER_RELATIONSHIPS_SCHEMA,
     TECHNOLOGY_AND_SUPPLIER_DIRECTION,
     collect_exa_supplier_research,
 )
@@ -93,6 +94,28 @@ class ExaSupplierDirectionTests(unittest.TestCase):
         self.assertEqual(
             saved_supplier["output"]["content"]["partnerships"][0]["supplier"],
             "Example Supplier",
+        )
+
+    def test_supplier_output_schema_stays_within_exa_property_limit(self):
+        count = 0
+
+        def walk(value):
+            nonlocal count
+            if isinstance(value, dict):
+                props = value.get("properties")
+                if isinstance(props, dict):
+                    count += len(props)
+                for child in value.values():
+                    walk(child)
+            elif isinstance(value, list):
+                for child in value:
+                    walk(child)
+
+        walk(SUPPLIER_RELATIONSHIPS_SCHEMA)
+        self.assertLessEqual(count, 10)
+        self.assertEqual(
+            SUPPLIER_RELATIONSHIPS_SCHEMA["properties"]["migrations"]["items"]["type"],
+            "string",
         )
 
     @patch("requests.post")

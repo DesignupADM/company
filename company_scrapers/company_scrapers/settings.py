@@ -13,6 +13,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import time
 from pathlib import Path
 
@@ -142,10 +143,17 @@ NETWORK_HAR_HEADLESS = True
 NETWORK_HAR_WAIT_MS = 3000
 NETWORK_HAR_SCROLL = True
 NETWORK_HAR_MAX_CONCURRENCY = 1  # simultaneous Chromium captures
+NETWORK_HAR_MAX_PAGES_PER_DOMAIN = 15  # homepage + discovered priority scoped pages
 NETWORK_HAR_CLOSE_TIMEOUT = 120  # seconds to wait for captures on shutdown
 
 # Session health check interval (minutes)
 SESSION_HEALTH_CHECK_INTERVAL = 30
+
+# Sitemap discovery (robots.txt -> sitemap index -> urlset)
+SITEMAP_DISCOVERY_ENABLED = True
+SITEMAP_MAX_FILES = 8
+SITEMAP_MAX_DEPTH = 2
+SITEMAP_AUTO_SCHEDULE_PAGES = False  # Pass B uses prioritized page discovery
 
 # HAR Capture Extension Configuration
 # Captures HTML and HAR (HTTP Archive) files for network analysis
@@ -246,39 +254,88 @@ def _write_proxy_cache(path: Path, url: str, proxies: list[str]) -> None:
         pass
 
 
+def _webshare_url_for_countries(url: str, country_codes: str) -> str:
+    """Rewrite the Webshare download URL's country-code path segment."""
+    codes = re.sub(r"[^A-Za-z0-9-]+", "", str(country_codes or "").strip()).upper()
+    if not codes or not url:
+        return url
+    parts = url.split("/")
+    try:
+        download_index = parts.index("download")
+    except ValueError:
+        return url
+    country_index = download_index + 2
+    if country_index >= len(parts):
+        return url
+    parts[country_index] = codes
+    return "/".join(parts)
+
+
+def _fetch_webshare_proxies(url: str) -> list[str]:
+    try:
+        import requests
+
+        _response = requests.get(url, timeout=15)
+        _response.raise_for_status()
+        return _parse_webshare_proxy_lines(_response.text)
+    except Exception as exc:  # noqa: BLE001 - never log credentials/URL
+        logging.getLogger(__name__).warning(
+            "Failed to load Webshare proxy list (%s)", type(exc).__name__
+        )
+        return []
+
+
 WEBSHARE_STICKY_PROXIES = [
     p.strip()
     for p in os.environ.get("WEBSHARE_STICKY_PROXIES", "").split(",")
     if p.strip()
 ]
 WEBSHARE_PROXY_LIST_URL = os.environ.get("WEBSHARE_PROXY_LIST_URL", "").strip()
+WEBSHARE_PROXY_COUNTRY_CODES = os.environ.get(
+    "WEBSHARE_PROXY_COUNTRY_CODES", ""
+).strip()
+WEBSHARE_PROXY_COUNTRY_USED = ""
 WEBSHARE_PROXY_CACHE = _PROJECT_ROOT / ".webshare_proxies.json"
 
 if not WEBSHARE_STICKY_PROXIES and WEBSHARE_PROXY_LIST_URL:
-    WEBSHARE_STICKY_PROXIES = _read_proxy_cache(
-        WEBSHARE_PROXY_CACHE, WEBSHARE_PROXY_LIST_URL
+    _requested_url = _webshare_url_for_countries(
+        WEBSHARE_PROXY_LIST_URL, WEBSHARE_PROXY_COUNTRY_CODES
     )
-    if not WEBSHARE_STICKY_PROXIES:
-        try:
-            import requests
-
-            _response = requests.get(WEBSHARE_PROXY_LIST_URL, timeout=15)
-            _response.raise_for_status()
-            WEBSHARE_STICKY_PROXIES = _parse_webshare_proxy_lines(_response.text)
+    _country_filtered = _requested_url != WEBSHARE_PROXY_LIST_URL
+    if _country_filtered:
+        WEBSHARE_STICKY_PROXIES = _read_proxy_cache(
+            WEBSHARE_PROXY_CACHE, _requested_url
+        )
+        if not WEBSHARE_STICKY_PROXIES:
+            WEBSHARE_STICKY_PROXIES = _fetch_webshare_proxies(_requested_url)
             if WEBSHARE_STICKY_PROXIES:
+                WEBSHARE_PROXY_COUNTRY_USED = WEBSHARE_PROXY_COUNTRY_CODES.upper()
                 _write_proxy_cache(
                     WEBSHARE_PROXY_CACHE,
-                    WEBSHARE_PROXY_LIST_URL,
+                    _requested_url,
                     WEBSHARE_STICKY_PROXIES,
                 )
-            else:
-                logging.getLogger(__name__).warning(
-                    "Webshare proxy list response contained no proxies"
-                )
-        except Exception as exc:  # noqa: BLE001 - never log credentials/URL
+        if not WEBSHARE_STICKY_PROXIES:
             logging.getLogger(__name__).warning(
-                "Failed to load Webshare proxy list (%s)", type(exc).__name__
+                "Webshare proxy list returned no proxies for country filter %s; retrying all countries",
+                WEBSHARE_PROXY_COUNTRY_CODES,
             )
+    if not WEBSHARE_STICKY_PROXIES:
+        WEBSHARE_STICKY_PROXIES = _read_proxy_cache(
+            WEBSHARE_PROXY_CACHE, WEBSHARE_PROXY_LIST_URL
+        )
+    if not WEBSHARE_STICKY_PROXIES:
+        WEBSHARE_STICKY_PROXIES = _fetch_webshare_proxies(WEBSHARE_PROXY_LIST_URL)
+        if WEBSHARE_STICKY_PROXIES:
+            _write_proxy_cache(
+                WEBSHARE_PROXY_CACHE,
+                WEBSHARE_PROXY_LIST_URL,
+                WEBSHARE_STICKY_PROXIES,
+            )
+    if not WEBSHARE_STICKY_PROXIES:
+        logging.getLogger(__name__).warning(
+            "Webshare proxy list response contained no proxies"
+        )
 
 # Optional: automatically download the proxy list from the Webshare API.
 WEB_SHARE_API_PLAN_ID = os.environ.get("WEB_SHARE_API_PLAN_ID", "15287159")

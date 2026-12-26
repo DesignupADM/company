@@ -297,6 +297,16 @@ def build_enrichment_plan(
         ))
 
     # --- Licence claims lacking official verification --------------------
+    # Do not propose lookups for regulator adapters already queried in this run.
+    already_queried_sources = set()
+    regulatory_result = results.get("regulatory") if isinstance(results.get("regulatory"), dict) else {}
+    for item in regulatory_result.get("source_results") or []:
+        if not isinstance(item, dict):
+            continue
+        source_id = str(item.get("source_id") or "").strip()
+        status = str(item.get("status") or "").strip()
+        if source_id and status in {"completed", "no_match", "unavailable", "error", "skipped"}:
+            already_queried_sources.add(source_id)
     claimed_licences = []
     for row in entity_resolution.get("licenses") or []:
         if not isinstance(row, dict):
@@ -330,6 +340,14 @@ def build_enrichment_plan(
                     "authority": row.get("authority"),
                 })
         for source_id, rows in sorted(routed.items()):
+            if source_id in already_queried_sources:
+                preserve_unresolved.append({
+                    "type": "regulatory_claim",
+                    "source_id": source_id,
+                    "reason": "source_already_queried_this_run",
+                    "claims": rows[:10],
+                })
+                continue
             actions.append(_action(
                 kind="regulatory_lookup",
                 priority="high",
@@ -472,6 +490,7 @@ def build_enrichment_plan(
             "cache_hits": len(cache_hits),
             "preserved_unresolved": len(preserve_unresolved),
             "supplier_relationship_research_requested": bool(research_requests),
+            "already_queried_regulatory_sources": sorted(already_queried_sources),
         },
         "actions": actions,
         "research_requests": research_requests,

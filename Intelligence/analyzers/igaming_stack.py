@@ -57,6 +57,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from Intelligence.capture_restrictions import (
     har_header_restriction_signals,
+    iter_har_entries,
     restriction_warning_codes,
 )
 
@@ -68,7 +69,7 @@ _DEFAULT_CATALOGUE = "catalogue.json"
 _HTML_BUDGET = 16 * 1024 * 1024  # matches stack_evidence detector BUDGET
 _HAR_LOG_PREFIX_RE = re.compile(rb'^\s*(?:\xef\xbb\xbf)?\{\s*"log"\s*:')
 _HAR_COPY_CHUNK = 1024 * 1024
-_SCOPE_CHOICES = ("home", "casino", "sports", "promotions", "loyalty", "terms", "other")
+_SCOPE_CHOICES = ("home", "casino", "sports", "promotions", "loyalty", "terms", "payments", "other")
 _PUBLIC_GAME_KEYS = {"entry", "list_path", "supplier", "title"}
 
 # Business-function grouping for review and reporting.
@@ -141,9 +142,10 @@ _ROLE_CATEGORY = {
 _SCOPE_KEYWORDS = {
     "casino": ("casino", "slot", "slots", "games", "game", "livecasino"),
     "sports": ("sports", "sport", "sportsbook", "betting", "odds"),
-    "promotions": ("promotions", "promotion", "promo", "bonus", "bonuses", "offers"),
+    "promotions": ("promotions", "promotion", "promos", "promo", "bonus", "bonuses", "offers"),
     "loyalty": ("loyalty", "loyalty", "rewards", "reward", "vip", "gamification"),
     "terms": ("terms", "conditions", "legal"),
+    "payments": ("payments", "payment", "deposit", "deposits", "withdraw", "withdrawals", "cashier", "wallet", "banking", "payout"),
     "home": ("home", "index", "homepage"),
 }
 
@@ -330,9 +332,15 @@ def _infer_scope(stem: str, domain: str) -> str:
         variant and stem_lower.startswith(variant) for variant in variants
     )
     cleaned = stem_lower
-    for variant in variants:
-        if variant:
-            cleaned = cleaned.replace(variant, " ")
+    # Prefer filename metadata after "__" (scope/subkind/path) so a subdomain
+    # like promotion.betlive.com does not force a VIP/loyalty page into the
+    # promotions bucket.
+    if "__" in stem_lower:
+        _host_part, cleaned = stem_lower.split("__", 1)
+    else:
+        for variant in variants:
+            if variant:
+                cleaned = cleaned.replace(variant, " ")
     tokens = _tokenize(cleaned)
     for scope, keywords in _SCOPE_KEYWORDS.items():
         if any(token in keywords for token in tokens):
@@ -523,6 +531,121 @@ def _validate_config(cap: _Capture, catalogue_rows: Optional[List[Dict[str, Any]
     return None
 
 
+def _blocked_provider_findings(
+    stack,
+    har_path: Optional[Path],
+    existing_findings: List[Dict[str, Any]],
+) -> Tuple[List[Dict[str, Any]], List[str]]:
+    """Report failed provider asset/widget requests without overstating them."""
+    if har_path is None:
+        return [], []
+    try:
+        from stack_evidence.detector import match_asset, match_html_path  # type: ignore
+    except Exception:  # noqa: BLE001
+        return [], []
+    existing = {
+        (str(item.get("provider") or ""), str(item.get("component") or ""))
+        for item in existing_findings
+        if isinstance(item, dict)
+    }
+    findings: List[Dict[str, Any]] = []
+    warnings: set = set()
+    seen = set()
+    for entry in iter_har_entries(Path(har_path)):
+        request = entry.get("request") if isinstance(entry.get("request"), dict) else {}
+        response = entry.get("response") if isinstance(entry.get("response"), dict) else {}
+        status = response.get("status")
+        if not isinstance(status, int) or status < 400:
+            continue
+        url = request.get("url")
+        method = str(request.get("method") or "GET").upper()
+        if not isinstance(url, str) or method not in {"GET", "POST"}:
+            continue
+        rules = list(match_asset(url)) + list(match_html_path(url))
+        for rule in rules:
+            if not isinstance(rule, dict):
+                continue
+            provider = str(rule.get("provider") or "").strip()
+            component = str(rule.get("role") or "component").strip() or "component"
+            if not provider:
+                continue
+            if component not in {
+                "sportsbook", "sports_widget", "sportsbook_ui",
+                "sports_data", "odds_feed",
+            }:
+                continue
+            key = (provider, component, str(rule.get("id") or ""))
+            if key in seen:
+                continue
+            seen.add(key)
+            if (provider, component) in existing:
+                continue
+            existing.add((provider, component))
+            findings.append({
+                "provider": provider,
+                "component": component,
+                "category": _category_for(component),
+                "state": "request_blocked",
+                "signals": [{
+                    "rule": str(rule.get("id") or ""),
+                    "observations": [f"http_{status}"],
+                }],
+                "review_required": True,
+                "note": str(rule.get("limit") or "Request was blocked or failed; do not infer delivery."),
+            })
+            warnings.add("blocked_provider_request_observed")
+    return findings, sorted(warnings)
+
+
+_HTML_PLATFORM_WIDGETS = (
+    {
+        "rule": "kambi_widget",
+        "provider": "Kambi",
+        "component": "sportsbook",
+        "pattern": re.compile(
+            r'id=["\']KambiBC["\']|kambi-api\s*=', re.IGNORECASE
+        ),
+        "note": (
+            "Kambi Sportsbook widget mount element observed in page markup; "
+            "passive reference only, not proof of a live commercial contract."
+        ),
+    },
+)
+
+
+def _html_platform_widget_findings(
+    html_text: str,
+    existing_findings: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    if not html_text:
+        return []
+    existing = {
+        (str(row.get("provider") or ""), str(row.get("component") or ""))
+        for row in existing_findings
+        if isinstance(row, dict)
+    }
+    findings: List[Dict[str, Any]] = []
+    for marker in _HTML_PLATFORM_WIDGETS:
+        key = (marker["provider"], marker["component"])
+        if key in existing:
+            continue
+        if not marker["pattern"].search(html_text):
+            continue
+        findings.append({
+            "provider": marker["provider"],
+            "component": marker["component"],
+            "category": _category_for(marker["component"]),
+            "state": "reference_only",
+            "signals": [{
+                "rule": marker["rule"],
+                "observations": ["component_attribute"],
+            }],
+            "review_required": True,
+            "note": marker["note"],
+        })
+    return findings
+
+
 def _run_capture(
     cap: _Capture,
     stack,
@@ -610,10 +733,25 @@ def _run_capture(
             temp_dir.cleanup()
 
     base["coverage"] = result.get("coverage", {})
-    base["warnings"] = sorted(set(base.get("warnings") or []) | set(result.get("warnings", [])))
+    result_findings = list(result.get("findings", []) or [])
+    if not restricted:
+        widget_findings = _html_platform_widget_findings(html_text, result_findings)
+        if widget_findings:
+            result_findings.extend(widget_findings)
+    blocked_findings, blocked_warnings = (
+        _blocked_provider_findings(stack, cap.har_path, result_findings)
+        if not restricted else ([], [])
+    )
+    if blocked_findings:
+        result_findings.extend(blocked_findings)
+    base["warnings"] = sorted(
+        set(base.get("warnings") or [])
+        | set(result.get("warnings", []))
+        | set(blocked_warnings)
+    )
     base["excluded_assets"] = result.get("excluded_assets", {})
     base["conflicting_pairs"] = result.get("conflicting_pairs", [])
-    base["findings"] = result.get("findings", [])
+    base["findings"] = result_findings
     base["primary_providers"] = result.get("primary_providers", {})
     if isinstance(result.get("json_catalogue"), dict):
         base["json_catalogue"] = result["json_catalogue"]

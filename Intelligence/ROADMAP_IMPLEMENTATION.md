@@ -208,9 +208,13 @@ Implemented on top of the existing components without rebuilding the pipeline:
 - **Two-pass scope discovery** — `Intelligence/scope_discovery.py` assesses
   captured scopes vs missing intelligence (casino/slots/live dealer, sports,
   promotions/CRM, loyalty/gamification, privacy/cookie subprocessors, terms) and
-  builds bounded Pass B targets from same-site links with query values stripped.
-  The spider supports `COMPANY_TARGET_URLS` / `COMPANY_TARGETED_ONLY`; pipeline
-  runs Pass B only when gaps have candidate URLs.
+  builds bounded Pass B targets from same-site links and captured
+  robots/sitemap artifacts (`Intelligence/sitemap_discovery.py`). Sitemap URL
+  sets/indexes provide exact casino, sports, promotions, terms and
+  provider-filter targets; sensitive query keys are stripped while public
+  locale/filter parameters are preserved. The spider supports
+  `COMPANY_TARGET_URLS` / `COMPANY_TARGETED_ONLY`; pipeline runs Pass B only when
+  gaps have candidate URLs.
 - **Jurisdiction-aware regulatory flow** — official checks now run after
   preliminary entity resolution; `regulatory/routing.py` selects only adapters
   linked to resolved entities/jurisdictions/licence authorities, verifies

@@ -20,7 +20,7 @@ PATHS = []
 JSON_RULES = []
 JS, TAGS = [], []
 BUDGET = 16 * 1024 * 1024
-SCOPES = {"home", "casino", "sports", "promotions", "loyalty", "terms", "other"}
+SCOPES = {"home", "casino", "sports", "promotions", "loyalty", "terms", "payments", "other"}
 MIMES = {
     "text/javascript",
     "application/javascript",

@@ -177,6 +177,100 @@ class ContextualEvidenceTests(unittest.TestCase):
         self.assertFalse(clean["structured_entities"][0]["domain_mismatch"])
         self.assertNotIn("structured_data_domain_mismatch", clean["warnings"])
 
+    def test_provider_path_cards_and_game_tiles_are_separated(self):
+        html = (
+            "<html><head><title>Slots</title></head><body>"
+            '<a href="/ka/slots/Playson"><img alt="Playson" src="/img/playson.png"></a>'
+            '<a href="/ka/slots/HacksawGaming"><img alt="Hacksaw" src="/img/hacksaw.png"></a>'
+            '<a href="/ka/slots/Yggdrasil"><img alt="Yggdrasil" src="/img/ygg.png"></a>'
+            '<a href="/ka/slots"><img alt="SLOT" src="/img/slots.svg"></a>'
+            '<game-card><div class="overlay"><img '
+            'alt="PragmaticPlay-ის სლოტი Gates of Olympus - ითამაშე ახლა" '
+            'src="https://cdn.example/gates.png"></div>'
+            '<div class="vendor-service-name"> Pragmatic Play </div></game-card>'
+            "</body></html>"
+        )
+        (self.raw / "network_example.com.html").write_text(html, encoding="utf-8")
+        result = analyze(self.raw)
+        listings = {row["provider_label"]: row for row in result["provider_listings"]}
+        self.assertIn("Playson", listings)
+        self.assertEqual(listings["Playson"]["registry_provider"], "Playson")
+        self.assertEqual(listings["Playson"]["listing_type"], "provider_path_card")
+        self.assertIn("Hacksaw", listings)
+        self.assertEqual(listings["Hacksaw"]["registry_provider"], "Hacksaw Gaming")
+        self.assertEqual(listings["Yggdrasil"]["registry_provider"], "Yggdrasil Gaming")
+        self.assertTrue(all(
+            row.get("operator_listing_status") == "listed_by_operator_not_technically_confirmed"
+            for row in result["provider_listings"]
+        ))
+        cards = {row["title"]: row for row in result["game_cards"]}
+        self.assertIn("Gates of Olympus", cards)
+        self.assertEqual(cards["Gates of Olympus"]["registry_provider"], "Pragmatic Play")
+        self.assertNotIn("Playson", cards)
+        self.assertNotIn("SLOT", cards)
+
+    def test_extracts_terms_legal_entity_company_id_and_permits(self):
+        html = (
+            "<html><head><title>Terms</title></head><body>"
+            "<p>შპს „ბეთლაივის“ (ს/ნ 404983238) სისტემურ-ელექტრონული "
+            "თამაშობების ორგანიზება ნებართვა #19-11/010 და #19-10/003.</p>"
+            "<p>ასაკობრივი შეზღუდვა 25 წლამდე.</p>"
+            "</body></html>"
+        )
+        raw = Path(self.raw.parent.parent) / "betlive.com" / "raw"
+        raw.mkdir(parents=True, exist_ok=True)
+        (raw / "network_betlive.com__terms.html").write_text(html, encoding="utf-8")
+        result = analyze(raw)
+        terms = result["terms_findings"]
+        self.assertEqual(terms["pages_checked"], 1)
+        self.assertIn("404983238", terms["company_ids"])
+        self.assertTrue(terms["checks"]["has_company_id"])
+        self.assertTrue(terms["checks"]["has_legal_entity_mention"])
+        self.assertTrue(any("ბეთლაივის" in item for item in terms["legal_entity_mentions"]))
+        self.assertIn("19-11/010", terms["permit_numbers"])
+        self.assertIn("19-10/003", terms["permit_numbers"])
+        self.assertTrue(terms["restriction_mentions"])
+
+    def test_embedded_catalogue_and_game_tiles_exclude_app_store_links(self):
+        embedded = (
+            "<html><head><title>Slots</title></head><body>"
+            "<script>window.__remixContext = "
+            + json.dumps({"games": [{
+                "id": "uuid-1",
+                "gameName": "Big Bass Splash",
+                "gameProvider": "Pragmatic Play:48",
+                "gameURL": "/all-games/big-bass-splash/",
+            }]})
+            + ";</script>"
+            '<a href="https://play.google.com/store/apps/details?id=com.example.app">'
+            '<img alt="Download in Google Play" src="/google-play-button.png"></a>'
+            "</body></html>"
+        )
+        (self.raw / "network_example.com.html").write_text(embedded, encoding="utf-8")
+        live = (
+            "<html><head><title>Live Casino</title></head><body>"
+            '<div data-testid="game-tile">'
+            '<img data-testid="game-tile-logo" alt="Live Demo Roulette" '
+            'src="https://cdn.example/live-demo.png">'
+            "</div>"
+            "<p>Our live casino features games from licensed providers, "
+            "including Evolution, Pragmatic Play Live and Playtech.</p>"
+            "</body></html>"
+        )
+        (self.raw / "network_example.com__live-casino.html").write_text(live, encoding="utf-8")
+        result = analyze(self.raw)
+        cards = {row["title"]: row for row in result["game_cards"]}
+        self.assertIn("Big Bass Splash", cards)
+        self.assertEqual(cards["Big Bass Splash"]["registry_provider"], "Pragmatic Play")
+        self.assertEqual(cards["Big Bass Splash"]["provider_code"], "48")
+        self.assertEqual(cards["Big Bass Splash"]["launch_path"], "/all-games/big-bass-splash/")
+        self.assertIn("Live Demo Roulette", cards)
+        self.assertNotIn("Download in Google Play", cards)
+        listings = {row["registry_provider"]: row for row in result["provider_listings"] if row.get("registry_provider")}
+        self.assertIn("Evolution", listings)
+        self.assertIn("Pragmatic Play", listings)
+        self.assertIn("Playtech", listings)
+
     def test_robots_only_returns_restricted_status(self):
         (self.raw / "example.com__robots.txt_abc123.html").write_text(
             "User-agent: *\nDisallow:", encoding="utf-8"

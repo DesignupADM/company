@@ -64,6 +64,13 @@ TECH_FINGERPRINTS: Dict[str, List[re.Pattern]] = {
     "datadog": [re.compile(r"datadoghq-browser-agent\.com|datadog-rum|datadog-logs", re.I)],
     "site-scout": [re.compile(r"sitescout\.com", re.I)],
     "amazon-cloudfront": [re.compile(r"cloudfront\.net", re.I)],
+    "onetrust": [
+        re.compile(r"onetrust\.com|onetrust|optanon|cookielaw\.org", re.I),
+    ],
+    "new-relic": [
+        re.compile(r"newrelic\.com|newrelic|bam\.nr-data\.net|nr-data\.net|\bNREUM\b", re.I),
+    ],
+    "survicate": [re.compile(r"survicate\.com|survicate", re.I)],
 
     # CDNs
     "cloudflare-cdn": [re.compile(r"cloudflare", re.I)],
@@ -347,6 +354,17 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
                         entries = results["signals"].setdefault(tech, [])
                         if marker not in entries:
                             entries.append(marker)
+                # Vendor hosts/domains in network requests (e.g. OneTrust,
+                # New Relic, Survicate). Store only a generic marker, never URL.
+                for tech, patterns in TECH_FINGERPRINTS.items():
+                    if not any(pattern.search(url) for pattern in patterns):
+                        continue
+                    if tech not in results["detected_technologies"]:
+                        results["detected_technologies"].append(tech)
+                    marker = {"source": "har_url", "marker": "request_url_match"}
+                    entries = results["signals"].setdefault(tech, [])
+                    if marker not in entries:
+                        entries.append(marker)
             for address in _har_server_ips(har_data):
                 lowered = address.lower()
                 if not any(lowered.startswith(prefix) for prefix in FASTLY_IP_PREFIXES):

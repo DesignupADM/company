@@ -78,6 +78,89 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(coverage["substantive_page_coverage"], 0.25)
         self.assertTrue(any("Expected operator scopes not yet captured" in note for note in coverage["notes"]))
 
+    def test_priority_payment_login_route_remains_a_coverage_gap(self):
+        results = {
+            "igaming_stack": {
+                "captures": [{
+                    "capture_id": "network_example.com",
+                    "scope": "home",
+                    "outcome": "review_observations",
+                    "reason": None,
+                    "warnings": [],
+                    "coverage": {"restricted": False, "html_processed": True},
+                }]
+            },
+            "page_discovery": {
+                "priorities": [{
+                    "priority": 5,
+                    "category": "payments_deposits_withdrawals",
+                    "label": "Payments, deposits and withdrawals",
+                    "scope": "payments",
+                    "status": "login_required_or_private",
+                    "requires_login": True,
+                }]
+            },
+        }
+        coverage = build_coverage("example.com", self.raw, results)
+        self.assertIn("payments", coverage["expected_scopes"])
+        self.assertIn("payments", coverage["missing_scopes"])
+        self.assertTrue(any(
+            "Priority page 'Payments, deposits and withdrawals' is login required or private"
+            in note for note in coverage["notes"]
+        ))
+
+    def test_partial_scope_capture_is_labelled_partly_captured_and_names_page(self):
+        results = {
+            "igaming_stack": {
+                "captures": [
+                    {
+                        "capture_id": "network_example.com",
+                        "scope": "home",
+                        "outcome": "review_observations",
+                        "reason": None,
+                        "warnings": [],
+                        "coverage": {"restricted": False, "html_processed": True},
+                    },
+                    {
+                        "capture_id": "example.com__payment-methods_abc123",
+                        "scope": "payments",
+                        "outcome": "incomplete",
+                        "reason": "invalid_capture",
+                        "warnings": ["capture_parse_error"],
+                        "coverage": {"restricted": False, "html_processed": False},
+                    },
+                ]
+            },
+            "page_discovery": {
+                "priorities": [{
+                    "priority": 5,
+                    "category": "payments_deposits_withdrawals",
+                    "label": "Payments, deposits and withdrawals",
+                    "scope": "payments",
+                    "status": "found",
+                    "selected_targets": [{"url": "https://example.com/payment-methods"}],
+                }]
+            },
+        }
+        coverage = build_coverage("example.com", self.raw, results)
+        self.assertEqual(coverage["status"], "partial")
+        self.assertIn("payments", coverage["captured_scopes"])
+        self.assertIn("payments", coverage["partially_captured_scopes"])
+        self.assertNotIn("payments", coverage["missing_scopes"])
+        self.assertTrue(coverage["limited_scope"])
+        self.assertEqual(
+            coverage["partial_scope_pages"]["payments"][0]["page_url"],
+            "https://example.com/payment-methods",
+        )
+        self.assertTrue(any(
+            "Partly captured scopes: payments" in note for note in coverage["notes"]
+        ))
+        self.assertTrue(any(
+            "Scope 'payments' is partly captured; missing/incomplete page: "
+            "https://example.com/payment-methods (invalid_capture, capture_parse_error)"
+            in note for note in coverage["notes"]
+        ))
+
     def test_robots_only_is_not_substantive_coverage(self):
         results = {
             "igaming_stack": {

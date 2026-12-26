@@ -97,6 +97,63 @@ class EnrichmentPlannerTests(unittest.TestCase):
         self.assertEqual(regulator["targets"], ["mga"])
         json.dumps(plan)
 
+    def test_already_queried_regulatory_sources_are_not_proposed_again(self):
+        results = {
+            "regulatory": {
+                "source_results": [
+                    {"source_id": "mga", "status": "no_match"},
+                    {"source_id": "georgia_revenue_service", "status": "completed"},
+                ]
+            },
+            "exa_research": {"directions": {}},
+            "contextual_evidence": {"game_cards": []},
+        }
+        entity_resolution = {
+            "licenses": [
+                {
+                    "holder_name": "Example Ltd",
+                    "authority": "Malta Gaming Authority",
+                    "jurisdiction": "Malta",
+                    "license_number": "MGA/1",
+                    "source_type": "third_party_research",
+                    "verification_status": "unverified",
+                },
+                {
+                    "holder_name": "Example Ltd",
+                    "authority": "Revenue Service of Georgia",
+                    "jurisdiction": "Georgia",
+                    "license_number": "19-10/003",
+                    "source_type": "third_party_research",
+                    "verification_status": "unverified",
+                },
+            ],
+            "warnings": [],
+        }
+        plan = build_enrichment_plan(
+            "example.com",
+            results,
+            provider_resolution={"providers": {}},
+            catalogue_resolution={},
+            entity_resolution=entity_resolution,
+            coverage={"status": "complete"},
+            cache={"games": {}, "providers": {}},
+        )
+        regulatory_actions = [
+            row for row in plan["actions"] if row["kind"] == "regulatory_lookup"
+        ]
+        self.assertEqual(regulatory_actions, [])
+        self.assertEqual(
+            plan["summary"]["already_queried_regulatory_sources"],
+            ["georgia_revenue_service", "mga"],
+        )
+        skipped = [
+            row for row in plan["preserved_unresolved"]
+            if row.get("reason") == "source_already_queried_this_run"
+        ]
+        self.assertEqual(
+            {row["source_id"] for row in skipped}, {"mga", "georgia_revenue_service"}
+        )
+
     def test_matched_deterministic_providers_skip_paid_research(self):
         results = {"exa_research": {"directions": {}}, "contextual_evidence": {"game_cards": []}}
         provider_resolution = {

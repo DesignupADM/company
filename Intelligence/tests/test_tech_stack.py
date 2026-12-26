@@ -161,6 +161,33 @@ class TechStackAnalyzerTests(unittest.TestCase):
         )
         self.assertNotIn("example.com", json.dumps(result["signals"]["fastly"]))
 
+    def test_detects_onetrust_new_relic_and_survicate(self):
+        har = {
+            "log": {
+                "entries": [
+                    {
+                        "request": {"method": "GET", "url": "https://cdn-ukwest.onetrust.com/scripttemplates/otSDKStub.js"},
+                        "response": {"status": 200, "content": {"mimeType": "application/javascript"}},
+                    },
+                    {
+                        "request": {"method": "GET", "url": "https://js-agent.newrelic.com/nr-1234.min.js"},
+                        "response": {"status": 200, "content": {"mimeType": "application/javascript"}},
+                    },
+                    {
+                        "request": {"method": "GET", "url": "https://survey.survicate.com/events"},
+                        "response": {"status": 200, "content": {"mimeType": "application/json"}},
+                    },
+                ]
+            }
+        }
+        (self.raw / "network_example.com.har").write_text(json.dumps(har), encoding="utf-8")
+        result = tech_stack_analyze(self.raw)
+        for tech in ("onetrust", "new-relic", "survicate"):
+            self.assertIn(tech, result["detected_technologies"])
+        serialized = json.dumps(result["signals"])
+        self.assertNotIn("cdn-ukwest.onetrust.com", serialized)
+        self.assertNotIn("js-agent.newrelic.com", serialized)
+
 
 if __name__ == "__main__":
     unittest.main()

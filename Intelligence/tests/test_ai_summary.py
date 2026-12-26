@@ -5,7 +5,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from Intelligence.ai_summary import SYSTEM_PROMPT, build_ai_context, run_ai_summary
+from Intelligence.ai_summary import (
+    SYSTEM_PROMPT,
+    build_ai_context,
+    build_short_summary,
+    run_ai_summary,
+)
 
 
 class AiSummaryTests(unittest.TestCase):
@@ -415,6 +420,7 @@ class AiSummaryTests(unittest.TestCase):
         self.assertEqual(metadata["output_file"], "company_intelligence.txt")
         self.assertEqual(metadata["usage"], {"total_tokens": 42})
         txt = (self.analysis / "company_intelligence.txt").read_text(encoding="utf-8")
+        self.assertTrue(txt.startswith("SHORT SUMMARY"))
         self.assertIn("COMPANY SNAPSHOT", txt)
         saved = json.loads((self.analysis / "ai_analysis.json").read_text(encoding="utf-8"))
         self.assertEqual(saved["status"], "completed")
@@ -426,6 +432,194 @@ class AiSummaryTests(unittest.TestCase):
         prompt_text = json.dumps(kwargs["json"]["messages"])
         self.assertNotIn("RAW_HTML_LEAK_MARKER", prompt_text)
         self.assertNotIn("DEEPSEEK_LEAK_MARKER", prompt_text)
+
+    def test_short_summary_lists_company_permits_lead_studios_tools_unknowns(self):
+        report = {
+            "domain": "betlive.com",
+            "entity_resolution": {
+                "primary_entity": {
+                    "name": "Betlive LLC",
+                    "jurisdictions": ["Georgia"],
+                    "registration_numbers": ["404983238 (Georgian identification/VAT code)"],
+                    "entity_match_confidence": "medium",
+                }
+            },
+            "regulatory": {
+                "records": [{
+                    "source_id": "georgia_revenue_service",
+                    "license_number": "19-10/003",
+                    "license_type": "სისტემურ-ელექტრონული ფორმით სამორინის თამაშობების ორგანიზება",
+                    "activities": ["Systemic-electronic casino games"],
+                    "metadata": {"permit_class_english": "Systemic-electronic casino games"},
+                    "issue_date": "2024-06-27",
+                    "expiry_date": "2029-06-26",
+                    "status": "listed",
+                    "verification_status": "official_register_match",
+                }]
+            },
+            "contextual_evidence": {
+                "terms_findings": {
+                    "pages_checked": 1,
+                    "company_ids": ["404983238", "405323948"],
+                    "permit_numbers": ["19-11/010", "19-10/003"],
+                    "legal_entity_mentions": ["შპს „ბეთლაივის“"],
+                    "latin_legal_entity_mentions": [],
+                    "checks": {"has_company_id": True, "has_legal_entity_mention": True, "has_permit_reference": True},
+                }
+            },
+            "igaming_stack": {
+                "findings": [{
+                    "provider": "Sportradar",
+                    "component": "sports_widget",
+                    "state": "request_blocked",
+                    "signals": [{"rule": "sr", "observations": ["http_403"]}],
+                }]
+            },
+            "provider_resolution": {
+                "providers": {
+                    "Playson": {
+                        "kind": "game_supplier",
+                        "operator_listing_status": "listed_by_operator_not_technically_confirmed",
+                        "relationship_stages": {"technical_delivery": "not_observed"},
+                    },
+                    "Amusnet": {
+                        "kind": "game_supplier",
+                        "operator_listing_status": "not_observed",
+                        "relationship_stages": {"technical_delivery": "observed"},
+                    },
+                    "Veriff": {
+                        "kind": "technology_provider",
+                        "relationship_stages": {"technical_delivery": "observed"},
+                    },
+                }
+            },
+            "coverage": {"status": "partial", "missing_scopes": ["payments"]},
+            "page_discovery": {
+                "priorities": [{
+                    "priority": 5,
+                    "category": "payments_deposits_withdrawals",
+                    "label": "Payments, deposits and withdrawals",
+                    "status": "login_required_or_private",
+                    "robots_disallowed_paths": ["/ka/payments"],
+                }]
+            },
+        }
+        summary = build_short_summary(report)
+        self.assertTrue(summary.startswith("SHORT SUMMARY"))
+        self.assertIn("Company: Betlive LLC", summary)
+        self.assertIn("19-10/003", summary)
+        self.assertIn("Systemic-electronic casino games", summary)
+        self.assertIn("expires 2029-06-26", summary)
+        self.assertIn("Terms page: confirms company ID 404983238", summary)
+        self.assertIn("Sportradar sports_widget request blocked", summary)
+        self.assertIn("not proof of sportsbook platform", summary)
+        self.assertIn("Playson", summary)
+        self.assertIn("listed by operator, not technically confirmed", summary)
+        self.assertIn("Veriff", summary)
+        self.assertIn("payment vendors unknown", summary)
+        self.assertIn("commercial contracts unverified", summary)
+
+    def test_short_summary_groups_permits_by_holder_and_reports_settlement(self):
+        report = {
+            "domain": "grosvenorcasinos.com",
+            "entity_resolution": {
+                "primary_entity": {
+                    "name": "Rank Interactive (Gibraltar) Limited",
+                    "jurisdictions": ["United Kingdom", "Gibraltar"],
+                    "registration_numbers": ["120385 (Gibraltar company number)"],
+                    "operator_match_basis": "official_register_domain",
+                    "website_operator": True,
+                    "entity_match_confidence": "high",
+                },
+                "entities": [
+                    {
+                        "name": "Rank Interactive (Gibraltar) Limited",
+                        "registration_numbers": ["120385 (Gibraltar company number)"],
+                    },
+                    {
+                        "name": "Grosvenor Casinos Limited",
+                        "registration_numbers": ["00877080 (Companies House, UK)"],
+                    },
+                ],
+                "enforcement_actions": [{
+                    "authority": "UK Gambling Commission",
+                    "action_type": "public statement / regulatory settlement",
+                    "date": "2026-10-07",
+                    "amount": "£5,012,261",
+                    "findings": "AML and social-responsibility breaches",
+                    "attributed_to": [
+                        "Grosvenor Casinos Limited",
+                        "Grosvenor Casinos (GC) Limited",
+                        "Gaming Group Limited",
+                    ],
+                    "source_url": "https://www.gamblingcommission.gov.uk/public-register/public-statement/detail/grosvenor",
+                    "review_required": True,
+                }],
+            },
+            "regulatory": {
+                "records": [
+                    {
+                        "holder_name": "Rank Interactive (Gibraltar) Limited",
+                        "license_number": "057924-R-334666-007",
+                        "license_type": "Remote",
+                        "activities": ["Casino"],
+                        "status": "Active",
+                        "issue_date": "2022-03-11",
+                        "verification_status": "official_register_match",
+                    },
+                    {
+                        "holder_name": "Grosvenor Casinos Limited",
+                        "license_number": "000614-N-103221-019",
+                        "license_type": "Non-Remote",
+                        "activities": ["Casino 1968 Act"],
+                        "status": "Active",
+                        "issue_date": "2009-01-01",
+                        "verification_status": "official_register_match",
+                    },
+                ]
+            },
+            "coverage": {
+                "status": "partial",
+                "missing_scopes": ["loyalty"],
+                "partially_captured_scopes": ["payments"],
+                "partial_scope_pages": {
+                    "payments": [{
+                        "capture_id": "example.com__payment-methods",
+                        "page_url": "https://example.com/payment-methods",
+                        "reason": "invalid_capture",
+                        "warnings": ["capture_parse_error"],
+                    }]
+                },
+            },
+        }
+        summary = build_short_summary(report)
+        self.assertIn(
+            "Company: Rank Interactive (Gibraltar) Limited; website operator / official register domain licence holder",
+            summary,
+        )
+        self.assertIn("registration/ID: 120385 (Gibraltar company number)", summary)
+        primary_permit = summary.index("Permits: Rank Interactive (Gibraltar) Limited")
+        other_permit = summary.index("Permits: Grosvenor Casinos Limited")
+        self.assertLess(primary_permit, other_permit)
+        self.assertIn("057924-R-334666-007 — Remote: Casino", summary)
+        self.assertIn(
+            "Permits: Grosvenor Casinos Limited [00877080 (Companies House, UK)]: "
+            "000614-N-103221-019 — Non-Remote: Casino 1968 Act",
+            summary,
+        )
+        self.assertIn(
+            "Regulatory action: 2026-10-07 UK Gambling Commission public statement / "
+            "regulatory settlement; £5,012,261; AML and social-responsibility breaches; "
+            "attributed to Grosvenor Casinos Limited, Grosvenor Casinos (GC) Limited, "
+            "Gaming Group Limited; not attributed to website operator Rank Interactive (Gibraltar) Limited",
+            summary,
+        )
+        self.assertIn("partly captured scopes: payments", summary)
+        self.assertIn(
+            "partly captured payments: missing/incomplete page "
+            "https://example.com/payment-methods (invalid_capture)",
+            summary,
+        )
 
     def test_missing_key_skips_without_calling_api(self):
         with patch("requests.post") as mock_post:

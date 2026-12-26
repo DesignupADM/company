@@ -296,7 +296,22 @@ class CloudflareSessionMiddleware:
         elif not session:
             logger.warning("No proxy available for %s; request may use direct IP", host)
 
-        request.headers.setdefault("Accept-Language", "en-US,en;q=0.9")
+        # Use a browser-like identity when no solved session supplies one;
+        # the default Scrapy UA is frequently challenged by Cloudflare even
+        # when the same IP works with normal browser headers.
+        current_ua = request.headers.get(b"User-Agent", b"").decode("latin1")
+        if not current_ua or "scrapy" in current_ua.casefold():
+            request.headers["User-Agent"] = (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/124.0.0.0 Safari/537.36"
+            )
+        request.headers.setdefault(
+            "Accept",
+            "text/html,application/xhtml+xml,application/xml;q=0.9,"
+            "image/avif,image/webp,*/*;q=0.8",
+        )
+        request.headers.setdefault("Accept-Language", "en-GB,en;q=0.9")
         logger.debug(
             "Applied session for %s: UA=%s, proxy=%s",
             host,
@@ -315,7 +330,13 @@ class CloudflareSessionMiddleware:
             return None
         try:
             har_path = html_path = None
-            if self.network_har_enabled:
+            request_path = urllib.parse.urlsplit(request.url).path.lower()
+            if request_path.endswith(("/robots.txt", "/sitemap.xml")):
+                # Auxiliary files must not overwrite/substitute the domain's
+                # full rendered network HAR capture.
+                self.network_har_enabled = self.network_har_enabled
+                har_path = html_path = None
+            elif self.network_har_enabled:
                 key = normalize_domain(host)
                 har_path = os.path.join(self.network_har_dir, f"network_{key}.har")
                 html_path = os.path.join(self.network_har_dir, f"network_{key}.html")

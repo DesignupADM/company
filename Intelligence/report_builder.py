@@ -51,6 +51,7 @@ def build_final_report(
         "provider_resolution": {},
         "enrichment_plan": {},
         "scope_discovery": {},
+        "page_discovery": {},
         "network_summary": {},
         "exa_research": {},
         "ai_analysis": {},
@@ -109,6 +110,7 @@ def build_final_report(
         "provider_resolution",
         "enrichment_plan",
         "scope_discovery",
+        "page_discovery",
     ):
         if key in analyzer_results:
             report[key] = analyzer_results[key]

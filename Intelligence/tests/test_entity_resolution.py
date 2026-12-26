@@ -240,6 +240,133 @@ class EntityResolutionTests(unittest.TestCase):
             for row in result["evidence_ledger"]
         ))
 
+    def test_extract_legal_entities_preserves_parenthesized_names(self):
+        entities = extract_legal_entities(
+            "Held by Grosvenor Casinos (GC) Limited; Rank Interactive (Gibraltar) Limited; "
+            "Rank Nemo (Twenty-Five) Limited; Recro Limited."
+        )
+        self.assertIn("Grosvenor Casinos (GC) Limited", entities)
+        self.assertIn("Rank Interactive (Gibraltar) Limited", entities)
+        self.assertIn("Rank Nemo (Twenty-Five) Limited", entities)
+        self.assertNotIn("GC) Limited", entities)
+        self.assertNotIn("Gibraltar) Limited", entities)
+        self.assertNotIn("Twenty-Five) Limited", entities)
+
+    def test_domain_licence_holder_is_website_operator_and_settlement_attributed(self):
+        results = {
+            "exa_research": {
+                "directions": {
+                    "company_profile": {
+                        "content": {
+                            "legal_name": "Grosvenor Casinos Limited",
+                            "registration_number": "00877080 (Companies House, UK)",
+                            "incorporation_jurisdiction": "United Kingdom (England)",
+                        }
+                    },
+                    "licenses": {
+                        "content": {
+                            "licenses": [
+                                {
+                                    "authority": "UK Gambling Commission",
+                                    "jurisdiction": "United Kingdom (Great Britain)",
+                                    "license_number": "057924-R-334666-007 (account 57924, Rank Interactive (Gibraltar) Limited)",
+                                    "license_type": "Remote operating licence",
+                                    "status": "Active",
+                                    "details": "Covers grosvenorcasinos.com; company no. 120385.",
+                                },
+                                {
+                                    "authority": "UK Gambling Commission",
+                                    "jurisdiction": "United Kingdom (Great Britain)",
+                                    "license_number": "000614-N-103221-019 (account 614, Grosvenor Casinos Limited)",
+                                    "license_type": "Non-remote casino",
+                                    "status": "Active",
+                                    "details": "Company 00877080. Subject of UKGC public statement 7 Oct 2026: AML and social-responsibility breaches; £5,012,261 payment in lieu of penalty.",
+                                },
+                                {
+                                    "authority": "UK Gambling Commission",
+                                    "jurisdiction": "United Kingdom (Great Britain)",
+                                    "license_number": "034161-N-315520-015 (account 34161, Grosvenor Casinos (GC) Limited)",
+                                    "license_type": "Non-remote casino",
+                                    "status": "Active",
+                                    "details": "Named in the Oct 2026 UKGC settlement alongside Grosvenor Casinos Limited and Gaming Group Limited.",
+                                },
+                                {
+                                    "authority": "UK Gambling Commission",
+                                    "jurisdiction": "United Kingdom (Great Britain)",
+                                    "license_number": "033465-N-314972-010 (account 33465, Gaming Group Limited)",
+                                    "license_type": "Non-remote casino",
+                                    "status": "Active",
+                                    "details": "Named in the Oct 2026 UKGC settlement.",
+                                },
+                            ]
+                        },
+                        "claims": [{
+                            "field": "licenses[1].details",
+                            "citations": [{
+                                "url": "https://www.gamblingcommission.gov.uk/public-register/public-statement/detail/grosvenor"
+                            }],
+                        }],
+                    },
+                }
+            },
+            "regulatory": {
+                "records": [
+                    {
+                        "source_id": "ukgc",
+                        "source_name": "Gambling Commission (UKGC)",
+                        "jurisdiction": "United Kingdom (Great Britain)",
+                        "holder_name": "Rank Interactive (Gibraltar) Limited",
+                        "license_number": "057924-R-334666-007",
+                        "license_type": "Remote",
+                        "activities": ["Casino"],
+                        "status": "Active",
+                        "domains": ["grosvenorcasinos.com"],
+                        "source_url": "https://gamblingcommission.gov.uk/public-register/business/detail/57924",
+                        "verification_status": "official_register_match",
+                        "metadata": {"account_number": "57924"},
+                    },
+                    {
+                        "source_id": "ukgc",
+                        "source_name": "Gambling Commission (UKGC)",
+                        "jurisdiction": "United Kingdom (Great Britain)",
+                        "holder_name": "Unrelated (Gibraltar) Limited",
+                        "license_number": "064577-R-339254-003",
+                        "license_type": "Remote",
+                        "activities": ["Gambling Software"],
+                        "status": "Active",
+                        "domains": [],
+                        "source_url": "https://gamblingcommission.gov.uk/public-register/business/detail/64577",
+                        "verification_status": "official_register_match",
+                        "metadata": {"account_number": "64577"},
+                    },
+                ]
+            },
+        }
+        result = build_entity_resolution("Grosvenor Casinos", "grosvenorcasinos.com", results)
+        primary = result["primary_entity"]
+        self.assertEqual(primary["name"], "Rank Interactive (Gibraltar) Limited")
+        self.assertEqual(primary["operator_match_basis"], "official_register_domain")
+        self.assertIn("120385", " ".join(primary["registration_numbers"]))
+        self.assertNotIn("00877080", " ".join(primary["registration_numbers"]))
+        by_name = {row["name"]: row for row in result["entities"]}
+        self.assertIn("00877080", " ".join(by_name["Grosvenor Casinos Limited"]["registration_numbers"]))
+
+        action = result["enforcement_actions"][0]
+        self.assertEqual(action["date"], "2026-10-07")
+        self.assertEqual(action["amount"], "£5,012,261")
+        self.assertIn("Grosvenor Casinos Limited", action["attributed_to"])
+        self.assertIn("Grosvenor Casinos (GC) Limited", action["attributed_to"])
+        self.assertIn("Gaming Group Limited", action["attributed_to"])
+        self.assertNotIn("Rank Interactive (Gibraltar) Limited", action["attributed_to"])
+        # Unrelated official holder must not be substring-matched to a bracketed fragment.
+        unrelated = [
+            row for row in result["licenses"]
+            if row.get("holder_name") == "Unrelated (Gibraltar) Limited"
+        ]
+        self.assertTrue(unrelated)
+        self.assertEqual(unrelated[0]["holder_entity_id"], "")
+        self.assertIn("official_license_holder_unmatched", result["warnings"])
+
     def test_extract_legal_entities_ignores_regulators(self):
         entities = extract_legal_entities(
             "Held by Recro Limited; Malta Gaming Authority; Example B.V. (Curaçao)."

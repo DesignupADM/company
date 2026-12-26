@@ -267,7 +267,15 @@ def run_pipeline(
         scope_plan = {"schema": "scope_discovery/1", "domain": domain, "pass_a": {}, "pass_b": {"needs_collection": False, "targets": []}, "summary": {}}
     if run_scrapy_first and two_pass_collection and (scope_plan.get("pass_b") or {}).get("targets"):
         targets = [
-            {"url": row["url"], "scope": row.get("scope", "other")}
+            {
+                key: row[key]
+                for key in (
+                    "url", "scope", "subkind", "discovered_via",
+                    "page_priority", "page_category", "page_label",
+                    "what_to_collect",
+                )
+                if row.get(key) is not None
+            }
             for row in scope_plan["pass_b"]["targets"]
         ]
         logger.info("Stage 3b: Targeted Pass B collection for %d missing scopes...", len(targets))
@@ -293,13 +301,19 @@ def run_pipeline(
         persist("evidence_normalized", normalized_evidence)
         analyzer_results["normalized_evidence"] = summarize_normalized_evidence(normalized_evidence)
         try:
-            scope_plan["pass_b"]["post_collection"] = build_scope_plan(
+            post_plan = build_scope_plan(
                 domain, raw_dir, scope_assessment_results(), normalized_evidence=normalized_evidence
-            ).get("summary", {})
+            )
+            scope_plan["pass_b"]["post_collection"] = post_plan.get("summary", {})
+            if isinstance(post_plan.get("page_discovery"), dict):
+                scope_plan["page_discovery"] = post_plan["page_discovery"]
         except Exception:  # noqa: BLE001
             pass
     persist("scope_discovery", scope_plan)
     analyzer_results["scope_discovery"] = scope_plan
+    if isinstance(scope_plan.get("page_discovery"), dict):
+        persist("page_discovery", scope_plan["page_discovery"])
+        analyzer_results["page_discovery"] = scope_plan["page_discovery"]
 
     # Stage 3c: Canonical catalogue resolution using reusable registries.
     try:

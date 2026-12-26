@@ -435,6 +435,40 @@ class IgamingStackAnalyzerTests(unittest.TestCase):
         self.assertEqual(capture["reason"], "access_restricted")
         self.assertIn("geo_blocked_response_header", capture["warnings"])
 
+    def test_blocked_provider_widget_request_is_reported_as_lead(self):
+        har = {
+            "log": {
+                "entries": [{
+                    "request": {
+                        "method": "GET",
+                        "url": "https://widgets.sir.sportradar.com/d23b64/widgetloader",
+                    },
+                    "response": {
+                        "status": 403,
+                        "headers": [],
+                        "content": {"mimeType": "x-unknown"},
+                    },
+                }]
+            }
+        }
+        (self.raw / "network_example.com.har").write_text(
+            json.dumps(har), encoding="utf-8"
+        )
+        (self.raw / "network_example.com.html").write_text(
+            "<html><head><title>Live</title></head><body></body></html>",
+            encoding="utf-8",
+        )
+        result = igaming_stack_analyze(self.raw)
+        sportradar = [f for f in result["findings"] if f["provider"] == "Sportradar"]
+        self.assertEqual(len(sportradar), 1)
+        self.assertEqual(sportradar[0]["component"], "sports_widget")
+        self.assertEqual(sportradar[0]["state"], "request_blocked")
+        self.assertEqual(
+            sportradar[0]["signals"][0]["observations"], ["http_403"]
+        )
+        self.assertIn("blocked_provider_request_observed", result["warnings"])
+        self.assertEqual(result["evidence_state_counts"].get("request_blocked"), 1)
+
     def test_manifest_restricted_flag_skips_classification(self):
         self._install_fixture()
         (self.raw / "capture_manifest.json").write_text(
@@ -514,6 +548,32 @@ class IgamingStackAnalyzerTests(unittest.TestCase):
         self.assertTrue((self.analysis / "final_report.json").is_file())
         history_files = list((self.analysis / "history" / "igaming_stack").glob("*.json"))
         self.assertEqual(len(history_files), 1)
+
+    def test_payments_scope_and_kambi_widget_marker(self):
+        html = (
+            "<html><head><title>Payment Methods</title></head><body>"
+            '<div id="KambiBC" kambi-api="C3"></div>'
+            "</body></html>"
+        )
+        entry = {
+            "request": {"method": "GET", "url": "https://example.com/payments"},
+            "response": {"status": 200, "headers": []},
+        }
+        (self.raw / "example.com__payments_abc123.html").write_text(html, encoding="utf-8")
+        (self.raw / "example.com__payments_abc123.har").write_text(
+            json.dumps(entry), encoding="utf-8"
+        )
+        result = igaming_stack_analyze(self.raw)
+        capture = result["captures"][0]
+        self.assertEqual(capture["scope"], "payments")
+        self.assertNotEqual(capture["reason"], "invalid_capture")
+        self.assertNotIn("capture_parse_error", capture["warnings"])
+        self.assertTrue(any(
+            finding.get("provider") == "Kambi"
+            and finding.get("component") == "sportsbook"
+            and finding.get("state") == "reference_only"
+            for finding in capture["findings"]
+        ))
 
 
 if __name__ == "__main__":

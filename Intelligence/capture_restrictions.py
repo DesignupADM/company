@@ -35,7 +35,7 @@ def _header_text(value: Any) -> str:
     return text.replace("\\n", " ").strip()
 
 
-def _iter_har_entries(har_path: Path) -> Iterable[Dict[str, Any]]:
+def iter_har_entries(har_path: Path) -> Iterable[Dict[str, Any]]:
     """Yield HAR entries from standard logs or single-entry capture files."""
     try:
         head = _head_bytes(har_path)
@@ -107,7 +107,7 @@ def har_header_restriction_signals(har_path: Optional[Path]) -> List[Dict[str, A
     signals: List[Dict[str, Any]] = []
     seen = set()
     try:
-        for entry in _iter_har_entries(Path(har_path)):
+        for entry in iter_har_entries(Path(har_path)):
             response = entry.get("response")
             if not isinstance(response, dict):
                 continue

@@ -53,9 +53,16 @@ HAR_CAPTURE_STATUS_CODES = ["200", "403", "429", "503"]
 
 # Network HAR Extension Configuration
 NETWORK_HAR_ENABLED = True
+NETWORK_HAR_MAX_PAGES_PER_DOMAIN = 15
 
 # Session health check interval (minutes)
 SESSION_HEALTH_CHECK_INTERVAL = 30
+
+# Sitemap discovery
+SITEMAP_DISCOVERY_ENABLED = True
+SITEMAP_MAX_FILES = 8
+SITEMAP_MAX_DEPTH = 2
+SITEMAP_AUTO_SCHEDULE_PAGES = False
 
 # Politeness
 CONCURRENT_REQUESTS_PER_DOMAIN = 2
@@ -112,7 +119,7 @@ def run_scrapy(
         "DOMAIN": domain,
     }
     if target_urls:
-        settings_map["COMPANY_TARGET_URLS"] = json.dumps(target_urls[:10], ensure_ascii=False)
+        settings_map["COMPANY_TARGET_URLS"] = json.dumps(target_urls[:15], ensure_ascii=False)
         if targeted_only:
             settings_map["COMPANY_TARGETED_ONLY"] = True
     if extra_settings:

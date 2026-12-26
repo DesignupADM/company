@@ -96,6 +96,7 @@ _PROVIDER_FILTER_QUERY_KEYS = {
 _GENERIC_CARD_TITLES = {
     "now", "play", "play now", "launch", "start", "spin", "open",
     "play for fun", "play for real", "full game details", "details",
+    "slot", "slots", "item-card-image", "top games", "topgames",
 }
 _GENERIC_FILTER_LABELS = {
     "play now", "play", "now", "play for fun", "play for real", "launch",
@@ -228,6 +229,601 @@ def _clean_game_title(value: Any) -> str:
     return text.strip(" -–—|:")[:160]
 
 
+def _non_locale_segments(path: str) -> List[str]:
+    segments = [seg for seg in (path or "/").split("/") if seg]
+    if segments and _LOCALE_RE.match(segments[0]):
+        segments = segments[1:]
+    return [seg.casefold() for seg in segments]
+
+
+def _match_provider_prefix(
+    label: str,
+    by_label: Dict[str, str],
+    by_compact: Dict[str, str],
+) -> Optional[str]:
+    provider = _match_provider_label(label, by_label, by_compact)
+    if provider:
+        return provider
+    words = [w for w in re.split(r"\s+", _clean_text(label)) if w]
+    for count in range(1, min(5, len(words)) + 1):
+        candidate = " ".join(words[:count])
+        provider = _match_provider_label(candidate, by_label, by_compact)
+        if provider:
+            return provider
+    return None
+
+
+def _clean_provider_card_label(value: str) -> str:
+    label = _clean_text(value)
+    label = re.sub(r"\s*\+\s*\d+\s*game\b.*$", "", label, flags=re.I).strip()
+    words = [w for w in label.split() if w]
+    # Collapse repeated duplicate label text such as "Elk Gaming Elk Gaming".
+    for size in range(1, max(1, len(words) // 2) + 1):
+        if len(words) >= size * 2 and [
+            w.casefold() for w in words[:size]
+        ] == [w.casefold() for w in words[size:size * 2]]:
+            label = " ".join(words[:size])
+            break
+    return label.strip(" -–—|:")[:160]
+
+
+def extract_provider_path_cards(
+    html: str,
+    *,
+    domain: str,
+    page_url: str,
+    page_file: str,
+    scope: str,
+    market_scope: str,
+    observed_at: str,
+    studio_by_label: Dict[str, str],
+    studio_by_compact: Dict[str, str],
+) -> List[Dict[str, Any]]:
+    """Extract path-based studio/provider filter cards (e.g. /slots/Playson)."""
+    if not html:
+        return []
+    clean = _SCRIPT_STYLE_RE.sub(" ", html)
+    listings: List[Dict[str, Any]] = []
+    seen = set()
+    skip_segments = {
+        "topgames", "top-games", "all", "favorites", "live", "live-roulette",
+        "blackjack", "gameshow", "baccarat", "poker", "roulette", "table-games",
+        "mini-games",
+    }
+    for match in _ANCHOR_FULL_RE.finditer(clean):
+        attrs = _attrs(match.group(1))
+        href = html_lib.unescape(html_lib.unescape(attrs.get("href") or "")).strip()
+        if not href or href.startswith(("mailto:", "tel:", "javascript:", "#")):
+            continue
+        try:
+            parsed = urljoin(page_url, href)
+            parsed_url = urlsplit(parsed)
+        except ValueError:
+            continue
+        path = parsed_url.path or "/"
+        segments = _non_locale_segments(path)
+        if len(segments) != 2 or segments[0] not in {
+            "slots", "slot", "casino", "games", "live-casino", "livecasino"
+        }:
+            continue
+        if segments[1] in skip_segments:
+            continue
+        inner = match.group(2) or ""
+        img_match = _IMG_INNER_RE.search(inner)
+        img_attrs = _attrs(img_match.group(1)) if img_match else {}
+        raw_label = (
+            attrs.get("aria-label")
+            or attrs.get("data-content-piece")
+            or img_attrs.get("alt")
+            or _clean_text(inner)
+        )
+        label = _clean_provider_card_label(raw_label)
+        if not label or len(label) < 2 or _norm_label(label) in _GENERIC_LINK_LABELS:
+            continue
+        provider = (
+            _match_provider_prefix(label, studio_by_label, studio_by_compact)
+            or _match_provider_label(segments[1], studio_by_label, studio_by_compact)
+        )
+        if not provider and segments[0] not in {"slots", "slot"}:
+            continue
+        compact_key = _compact(provider or label)
+        key = (page_file, compact_key, path)
+        if key in seen:
+            continue
+        seen.add(key)
+        listings.append({
+            "provider_label": label,
+            "label": label,
+            "registry_provider": provider,
+            "provider": provider or label,
+            "in_registry": bool(provider),
+            "listing_type": "provider_path_card",
+            "context": "provider_filter_path",
+            "link_host": parsed_url.hostname or "",
+            "link_path": path[:300],
+            "page_url": page_url,
+            "page_file": page_file,
+            "scope": scope,
+            "market_scope": market_scope,
+            "observed_at": observed_at,
+            "source_type": "operator_website",
+            "evidence_state": "operator_disclosure",
+            "verification_status": "unverified",
+            "matching_rule": "provider_path_card",
+            "confidence": "medium" if provider else "low",
+            "source_confidence": "high",
+            "entity_match_confidence": "medium" if provider else "low",
+            "review_required": True,
+            "not_game_catalogue_evidence": True,
+            "operator_listing_status": "listed_by_operator_not_technically_confirmed",
+        })
+    return listings[:250]
+
+
+def _game_title_from_alt(alt: str) -> str:
+    text = _clean_text(alt)
+    if not text:
+        return ""
+    base = re.split(r"\s+[-–—|]\s+", text, maxsplit=1)[0]
+    for marker in ("სლოტი", "slot", "game"):
+        index = base.casefold().find(marker)
+        if index >= 0:
+            candidate = base[index + len(marker):].strip(" :–—-")
+            if candidate:
+                base = candidate
+                break
+    return _clean_game_title(base)[:160]
+
+
+def extract_game_tile_cards(
+    html: str,
+    *,
+    domain: str,
+    page_url: str,
+    page_file: str,
+    scope: str,
+    market_scope: str,
+    observed_at: str,
+    studio_by_label: Dict[str, str],
+    studio_by_compact: Dict[str, str],
+) -> List[Dict[str, Any]]:
+    """Extract rendered framework game tiles such as <game-card> blocks."""
+    if not html:
+        return []
+    cards: List[Dict[str, Any]] = []
+    seen = set()
+    for match in re.finditer(r"<game-card\b[^>]*>(.*?)</game-card>", html, re.I | re.S):
+        block = match.group(1) or ""
+        img_match = _IMG_TAG_RE.search(block)
+        if not img_match:
+            continue
+        img_attrs = {
+            key.lower(): html_lib.unescape(value).strip()
+            for key, value in _ATTR_RE.findall(img_match.group(0))
+        }
+        alt = img_attrs.get("alt") or ""
+        title = _game_title_from_alt(alt)
+        if not title or title.casefold() in _GENERIC_CARD_TITLES:
+            continue
+        provider_match = re.search(
+            r'<[^>]+class=["\'][^"\']*vendor-service-name[^"\']*["\'][^>]*>(.*?)</[^>]+>',
+            block, re.I | re.S,
+        )
+        raw_provider = _clean_text(provider_match.group(1)) if provider_match else ""
+        provider = _match_provider_label(raw_provider, studio_by_label, studio_by_compact) if raw_provider else None
+        if not provider and raw_provider:
+            provider = _match_provider_prefix(raw_provider, studio_by_label, studio_by_compact)
+        src = img_attrs.get("src") or img_attrs.get("data-src") or ""
+        artwork_file = ""
+        artwork_slug = ""
+        artwork_path = ""
+        if src:
+            try:
+                artwork_path = urlsplit(src).path
+                artwork_file = Path(artwork_path).name[:200]
+                artwork_slug = Path(artwork_file).stem[:160]
+            except ValueError:
+                pass
+        key = (page_file, _compact(title), raw_provider)
+        if key in seen:
+            continue
+        seen.add(key)
+        raw_card: Dict[str, Any] = {
+            "title": title,
+            "game_id": "",
+            "provider_code": "",
+            "partner": "",
+            "registry_provider": provider,
+            "provider": provider or raw_provider,
+            "in_registry": bool(provider),
+            "match_basis": "artwork_provider_hint" if provider else None,
+            "operator_vendor_label": raw_provider or None,
+            "artwork_file": artwork_file,
+            "artwork_slug": artwork_slug,
+            "artwork_path": artwork_path,
+            "launch_path": "",
+            "launch_query": {},
+            "page_url": page_url,
+            "page_file": page_file,
+            "scope": scope,
+            "market_scope": market_scope,
+            "observed_at": observed_at,
+            "source_type": "operator_website",
+            "evidence_state": "catalogue_observation",
+            "verification_status": "unverified",
+            "matching_rule": "game_card_title_vendor_label",
+            "confidence": "medium" if provider else "low",
+            "source_confidence": "high",
+            "entity_match_confidence": "medium",
+            "review_required": True,
+        }
+        resolution = resolve_game_card(raw_card, domain)
+        apply_resolution_to_card(raw_card, resolution)
+        raw_card.pop("artwork_path", None)
+        cards.append(raw_card)
+
+    # Generic modern game-tile components (e.g. data-testid="game-tile").
+    tile_positions = [
+        match.start()
+        for match in re.finditer(r'data-testid="game-tile"', html, re.I)
+    ]
+    if tile_positions:
+        tile_seen = set()
+        for index, pos in enumerate(tile_positions):
+            end = tile_positions[index + 1] if index + 1 < len(tile_positions) else min(len(html), pos + 12000)
+            block = html[pos:end]
+            logo_match = (
+                re.search(r'<img\b[^>]*data-testid="game-tile-logo"[^>]*>', block, re.I | re.S)
+                or re.search(r'<img\b[^>]*data-testid="game-tile-background"[^>]*>', block, re.I | re.S)
+            )
+            if not logo_match:
+                continue
+            img_attrs = {
+                key.lower(): html_lib.unescape(value).strip()
+                for key, value in _ATTR_RE.findall(logo_match.group(0))
+            }
+            title = _clean_game_title(img_attrs.get("alt") or "")
+            if not title or len(title) < 2 or title.casefold() in _GENERIC_CARD_TITLES:
+                continue
+            src = img_attrs.get("src") or img_attrs.get("data-src") or ""
+            artwork_file = ""
+            artwork_slug = ""
+            artwork_path = ""
+            if src:
+                try:
+                    artwork_path = urlsplit(src).path
+                    artwork_file = Path(artwork_path).name[:200]
+                    artwork_slug = Path(artwork_file).stem[:160]
+                except ValueError:
+                    pass
+            key = (page_file, _compact(title), "game_tile")
+            if key in tile_seen:
+                continue
+            tile_seen.add(key)
+            raw_card = {
+                "title": title,
+                "game_id": "",
+                "provider_code": "",
+                "partner": "",
+                "registry_provider": None,
+                "provider": "",
+                "in_registry": False,
+                "match_basis": None,
+                "operator_vendor_label": None,
+                "artwork_file": artwork_file,
+                "artwork_slug": artwork_slug,
+                "artwork_path": artwork_path,
+                "launch_path": "",
+                "launch_query": {},
+                "page_url": page_url,
+                "page_file": page_file,
+                "scope": scope,
+                "market_scope": market_scope,
+                "observed_at": observed_at,
+                "source_type": "operator_website",
+                "evidence_state": "catalogue_observation",
+                "verification_status": "unverified",
+                "matching_rule": "game_tile_component",
+                "confidence": "low",
+                "source_confidence": "high",
+                "entity_match_confidence": "medium",
+                "review_required": True,
+            }
+            resolution = resolve_game_card(raw_card, domain)
+            apply_resolution_to_card(raw_card, resolution)
+            raw_card.pop("artwork_path", None)
+            cards.append(raw_card)
+    return cards[:250]
+
+
+def extract_embedded_game_cards(
+    html: str,
+    *,
+    domain: str,
+    page_url: str,
+    page_file: str,
+    scope: str,
+    market_scope: str,
+    observed_at: str,
+    studio_by_label: Dict[str, str],
+    studio_by_compact: Dict[str, str],
+) -> List[Dict[str, Any]]:
+    """Extract game catalogue rows from embedded SSR/state JSON payloads."""
+    if not html:
+        return []
+    payloads: List[Any] = []
+    decoder = json.JSONDecoder()
+    for match in re.finditer(
+        r"window\.([A-Za-z0-9_$]+)\s*=\s*",
+        html,
+    ):
+        start = match.end()
+        if start >= len(html) or html[start] not in "[{":
+            continue
+        try:
+            obj, _ = decoder.raw_decode(html[start:start + 4 * 1024 * 1024])
+        except Exception:
+            continue
+        payloads.append(obj)
+    if not payloads:
+        return []
+    found_rows: List[Dict[str, Any]] = []
+    stack: List[Any] = list(payloads)
+    visited = 0
+    while stack and len(found_rows) < 1500:
+        node = stack.pop()
+        visited += 1
+        if visited > 50000:
+            break
+        if isinstance(node, dict):
+            title_raw = node.get("gameName") or (
+                node.get("name") if node.get("gameProvider") else None
+            )
+            provider_raw = (
+                node.get("gameProvider")
+                or node.get("gameProviderName")
+                or node.get("providerName")
+            )
+            if isinstance(title_raw, str) and isinstance(provider_raw, str) and provider_raw.strip():
+                found_rows.append(node)
+            for value in node.values():
+                if isinstance(value, (dict, list)):
+                    stack.append(value)
+        elif isinstance(node, list):
+            for value in node:
+                if isinstance(value, (dict, list)):
+                    stack.append(value)
+    cards: List[Dict[str, Any]] = []
+    seen = set()
+    for item in found_rows:
+        title = _clean_game_title(item.get("gameName") or item.get("name") or "")
+        if not title or len(title) < 2 or title.casefold() in _GENERIC_CARD_TITLES:
+            continue
+        raw_provider = str(
+            item.get("gameProvider")
+            or item.get("gameProviderName")
+            or item.get("providerName")
+            or ""
+        ).strip()
+        provider_label = raw_provider
+        provider_code = ""
+        if ":" in raw_provider:
+            left, right = raw_provider.rsplit(":", 1)
+            if right.strip().isdigit():
+                provider_label = left.strip()
+                provider_code = right.strip()
+        provider = (
+            _match_provider_label(provider_label, studio_by_label, studio_by_compact)
+            or _match_provider_prefix(provider_label, studio_by_label, studio_by_compact)
+        )
+        if not provider:
+            alias_target = _OPERATOR_PROVIDER_LABEL_ALIASES.get(_compact(provider_label))
+            if alias_target:
+                provider = _match_provider_label(
+                    alias_target, studio_by_label, studio_by_compact
+                )
+        launch_path = str(item.get("gameURL") or item.get("url") or "").strip()
+        game_id = str(item.get("id") or item.get("gameCode") or "").strip()[:80]
+        logo = item.get("gameLogoLayer") if isinstance(item.get("gameLogoLayer"), dict) else {}
+        logo_url = str(logo.get("cropUrl") or item.get("gameLogo") or "").strip()
+        artwork_file = ""
+        artwork_slug = ""
+        artwork_path = ""
+        if logo_url:
+            try:
+                artwork_path = urlsplit(logo_url).path
+                artwork_file = Path(artwork_path).name[:200]
+                artwork_slug = Path(artwork_file).stem[:160]
+            except ValueError:
+                pass
+        key = (page_file, _compact(title), provider_code, launch_path)
+        if key in seen:
+            continue
+        seen.add(key)
+        raw_card: Dict[str, Any] = {
+            "title": title,
+            "game_id": game_id,
+            "provider_code": provider_code,
+            "partner": "",
+            "registry_provider": provider,
+            "provider": provider or provider_label,
+            "in_registry": bool(provider),
+            "match_basis": "operator_provider_field" if provider else None,
+            "operator_vendor_label": provider_label or None,
+            "artwork_file": artwork_file,
+            "artwork_slug": artwork_slug,
+            "artwork_path": artwork_path,
+            "launch_path": launch_path[:240],
+            "launch_query": {},
+            "page_url": page_url,
+            "page_file": page_file,
+            "scope": scope,
+            "market_scope": market_scope,
+            "observed_at": observed_at,
+            "source_type": "operator_website",
+            "evidence_state": "catalogue_observation",
+            "verification_status": "unverified",
+            "matching_rule": "embedded_game_catalogue",
+            "confidence": "medium" if provider else "low",
+            "source_confidence": "high",
+            "entity_match_confidence": "medium",
+            "review_required": True,
+        }
+        resolution = resolve_game_card(raw_card, domain)
+        apply_resolution_to_card(raw_card, resolution)
+        raw_card.pop("artwork_path", None)
+        cards.append(raw_card)
+    return cards[:250]
+
+
+_OPERATOR_PROVIDER_LABEL_ALIASES = {
+    "blueprint": "Blueprint Gaming",
+}
+
+
+_PROSE_PROVIDER_CONTEXT_RE = re.compile(
+    r"\b(?:providers?|studios?|supplied\s+by|provided\s+by|powered\s+by)\b",
+    re.IGNORECASE,
+)
+
+
+def extract_provider_prose_mentions(
+    html: str,
+    *,
+    page_url: str,
+    page_file: str,
+    scope: str,
+    market_scope: str,
+    observed_at: str,
+    studio_by_label: Dict[str, str],
+    studio_by_compact: Dict[str, str],
+    allowed_providers: Optional[set] = None,
+) -> List[Dict[str, Any]]:
+    """Extract operator prose that explicitly names game/production studios."""
+    if not html:
+        return []
+    clean = _SCRIPT_STYLE_RE.sub(" ", html)
+    text = _clean_text(clean)
+    listings: List[Dict[str, Any]] = []
+    seen = set()
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", text):
+        if not sentence or len(sentence) > 2000:
+            continue
+        if not _PROSE_PROVIDER_CONTEXT_RE.search(sentence):
+            continue
+        sentence_norm = _norm_label(sentence)
+        if not sentence_norm:
+            continue
+        for alias_norm, provider in studio_by_label.items():
+            if len(alias_norm) < 5:
+                continue
+            if allowed_providers is not None and provider not in allowed_providers:
+                continue
+            if not re.search(
+                r"(?<![a-z0-9])" + re.escape(alias_norm) + r"(?![a-z0-9])",
+                sentence_norm,
+            ):
+                continue
+            key = (page_file, provider)
+            if key in seen:
+                continue
+            seen.add(key)
+            listings.append({
+                "provider_label": provider,
+                "label": provider,
+                "registry_provider": provider,
+                "provider": provider,
+                "in_registry": True,
+                "listing_type": "operator_prose_disclosure",
+                "context": "provider_prose_disclosure",
+                "link_host": "",
+                "link_path": "",
+                "page_url": page_url,
+                "page_file": page_file,
+                "scope": scope,
+                "market_scope": market_scope,
+                "observed_at": observed_at,
+                "source_type": "operator_website",
+                "evidence_state": "operator_disclosure",
+                "verification_status": "unverified",
+                "matching_rule": "contextual_provider_prose",
+                "confidence": "medium",
+                "source_confidence": "high",
+                "entity_match_confidence": "medium",
+                "review_required": True,
+                "not_game_catalogue_evidence": True,
+                "operator_listing_status": "listed_by_operator_not_technically_confirmed",
+                "evidence_snippet": sentence[:240],
+            })
+            if len(listings) >= 50:
+                return listings
+    return listings
+
+
+def extract_terms_findings(html: str, *, page_url: str, page_file: str) -> Dict[str, Any]:
+    """Extract deterministic legal-entity / company-ID / permit mentions."""
+    if not html:
+        return {}
+    clean = _SCRIPT_STYLE_RE.sub(" ", html)
+    text = html_lib.unescape(_TAG_RE.sub(" ", clean))
+    text = re.sub(r"\s+", " ", text)
+    company_ids = sorted(set(re.findall(r"(?<!\d)(\d{9})(?!\d)", text)))[:25]
+    permit_numbers = []
+    seen_permits = set()
+    for raw in re.findall(r"(?<![0-9A-Za-z])(?:N\s*)?#?\d{2}-\d{2}/\d{1,6}(?!\d)", text):
+        cleaned = re.sub(r"^[#Nn\s]+", "", raw).strip()
+        if cleaned and cleaned not in seen_permits:
+            seen_permits.add(cleaned)
+            permit_numbers.append(cleaned)
+    cert_numbers = sorted(set(re.findall(r"\bGE-[A-Z]{2}-[A-Z0-9-]{3,}\b", text)))[:25]
+    entity_mentions = []
+    seen_entities = set()
+    for pattern in (
+        r"შპს\s*[„“\"«]([^„“\"«»<>]{1,120})[“”\"»]",
+        r"შპს\s+([^\s,.;:()<>]{2,60})",
+    ):
+        for match in re.finditer(pattern, text):
+            if match.group(1).lstrip().startswith(("„", "“", '"', "«")):
+                continue
+            mention = _clean_text(match.group(0))
+            if mention and mention.casefold() not in seen_entities:
+                seen_entities.add(mention.casefold())
+                entity_mentions.append(mention[:160])
+    latin_entities = []
+    seen_latin = set()
+    for match in re.finditer(
+        r"\b[A-Z][A-Za-z0-9&.'-]*(?:\s+[A-Z][A-Za-z0-9&.'-]*){0,4}\s+"
+        r"(?:LLC|L\.L\.C\.?|Ltd\.?|Limited|Inc\.?|GmbH|S\.A\.?|B\.V\.?)\b",
+        text,
+    ):
+        value = _clean_text(match.group(0))
+        if value and value.casefold() not in seen_latin:
+            seen_latin.add(value.casefold())
+            latin_entities.append(value[:160])
+    restriction_snippets = []
+    seen_snippets = set()
+    for match in re.finditer(r"აკრძალ|შეზღუდ|restricted|prohibited", text, re.I):
+        snippet = _clean_text(text[max(0, match.start() - 80):match.end() + 220])
+        if snippet and snippet.casefold() not in seen_snippets:
+            seen_snippets.add(snippet.casefold())
+            restriction_snippets.append(snippet[:320])
+    return {
+        "page_file": page_file,
+        "page_url": page_url,
+        "company_ids": company_ids,
+        "permit_numbers": permit_numbers[:50],
+        "certificate_numbers": cert_numbers,
+        "legal_entity_mentions": entity_mentions[:25],
+        "latin_legal_entity_mentions": latin_entities[:25],
+        "restriction_mentions": restriction_snippets[:10],
+        "checks": {
+            "has_company_id": bool(company_ids),
+            "has_legal_entity_mention": bool(entity_mentions or latin_entities),
+            "has_permit_reference": bool(permit_numbers or cert_numbers),
+        },
+    }
+
+
 def extract_game_cards(
     html: str,
     *,
@@ -253,6 +849,24 @@ def extract_game_cards(
         attrs = _attrs(match.group(1))
         href = html_lib.unescape(html_lib.unescape(attrs.get("href") or "")).strip()
         if not href or href.startswith(("mailto:", "tel:", "javascript:", "#")):
+            continue
+        joined_url = urljoin(page_url, href)
+        try:
+            joined_parts = urlsplit(joined_url)
+        except ValueError:
+            continue
+        joined_host = (joined_parts.hostname or "").lower()
+        joined_path = joined_parts.path or ""
+        if (
+            joined_path.startswith("/store/apps")
+            or any(
+                joined_host == host or joined_host.endswith("." + host)
+                for host in (
+                    "play.google.com", "apps.apple.com", "apps.microsoft.com",
+                    "microsoft.com", "google.com",
+                )
+            )
+        ):
             continue
         inner = match.group(2) or ""
         img_match = _IMG_INNER_RE.search(inner)
@@ -286,8 +900,12 @@ def extract_game_cards(
             not title
             or len(title) < 2
             or title.casefold() in _GENERIC_CARD_TITLES
+            or title.casefold().startswith("download in ")
+            or "google play" in title.casefold()
+            or "app store" in title.casefold()
         ):
             continue
+        path_segments = _non_locale_segments(path)
         game_id = ""
         for key in ("game", "gameId", "game_id", "id"):
             values = query.get(key) or query.get(key.lower())
@@ -309,6 +927,28 @@ def extract_game_cards(
         values = query.get("partner")
         if values:
             partner = str(values[0]).strip()[:80]
+        # Skip category navigation and path-based studio/provider cards; they
+        # are extracted as provider listings instead of game cards.
+        if not game_id and not provider_code and not query:
+            if path_segments and len(path_segments) == 1 and path_segments[0] in {
+                "slots", "slot", "casino", "games", "mini-games", "table-games",
+                "poker", "sport", "sports",
+            }:
+                continue
+            if (
+                len(path_segments) == 2
+                and path_segments[0] in {"slots", "slot", "casino", "games"}
+                and path_segments[1] not in {"topgames", "top-games"}
+            ):
+                title_studio = _match_provider_label(
+                    title, studio_by_label, studio_by_compact
+                )
+                title_game = (
+                    title_by_label.get(_norm_label(title))
+                    or title_by_compact.get(_compact(title))
+                )
+                if title_studio or not title_game:
+                    continue
         # Ignore ordinary navigation links that happen to carry an id param.
         if not (
             _LAUNCH_PATH_RE.search(path)
@@ -564,10 +1204,12 @@ def _page_scope(url: str, stem: str) -> str:
     low = (url + " " + stem).casefold()
     if re.search(r"term|condition|legal", low):
         return "terms"
-    if re.search(r"promotion|bonus|offer", low):
+    if re.search(r"promotion|promos|bonus|offer", low):
         return "promotions"
     if re.search(r"sports|sportbook", low):
         return "sports"
+    if re.search(r"payment|payments|deposit|withdraw|cashier|wallet|banking", low):
+        return "payments"
     if re.search(r"slot|casino|live-casino|games", low):
         return "casino"
     try:
@@ -952,6 +1594,17 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
         provider_codes,
         game_providers,
     ) = _load_registry_indexes(domain)
+    all_registries = load_registries()
+    contextual_roles = {
+        "game_content", "game_distribution", "live_casino", "jackpot_provider",
+        "sportsbook", "sportsbook_ui", "sports_widget", "sports_data",
+        "odds_feed", "platform", "pam", "casino_platform", "platform_sdk",
+        "aggregation",
+    }
+    contextual_provider_names = {
+        name for name, row in (all_registries.get("provider_index") or {}).items()
+        if isinstance(row, dict) and set(row.get("roles") or []) & contextual_roles
+    }
     warnings: set = set()
     pages: List[Dict[str, Any]] = []
     structured_entities: List[Dict[str, Any]] = []
@@ -959,6 +1612,7 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
     provider_listings: List[Dict[str, Any]] = []
     game_cards: List[Dict[str, Any]] = []
     provider_filters: List[Dict[str, Any]] = []
+    terms_findings: List[Dict[str, Any]] = []
     evidence_records: List[Dict[str, Any]] = []
     json_ld_blocks = 0
     json_ld_parse_errors = 0
@@ -1077,10 +1731,7 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
             by_compact=by_compact,
             game_providers=game_providers,
         ))
-        provider_listings.extend(listings)
-        page_row["provider_listing_count"] = len(listings)
-
-        cards = extract_game_cards(
+        listings.extend(extract_provider_path_cards(
             html,
             domain=domain,
             page_url=url,
@@ -1090,12 +1741,106 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
             observed_at=observed,
             studio_by_label=by_label,
             studio_by_compact=by_compact,
-            title_by_label=title_by_label,
-            title_by_compact=title_by_compact,
-            provider_codes=provider_codes,
+        ))
+        listings.extend(extract_provider_prose_mentions(
+            html,
+            page_url=url,
+            page_file=html_path.name,
+            scope=scope,
+            market_scope=market,
+            observed_at=observed,
+            studio_by_label=by_label,
+            studio_by_compact=by_compact,
+            allowed_providers=contextual_provider_names,
+        ))
+        cards = extract_embedded_game_cards(
+            html,
+            domain=domain,
+            page_url=url,
+            page_file=html_path.name,
+            scope=scope,
+            market_scope=market,
+            observed_at=observed,
+            studio_by_label=by_label,
+            studio_by_compact=by_compact,
         )
+        if cards:
+            seen_vendor_listings = set()
+            for card in cards:
+                vendor_label = str(card.get("operator_vendor_label") or "").strip()
+                provider = card.get("registry_provider")
+                if not vendor_label:
+                    continue
+                key = (vendor_label.casefold(), provider or "")
+                if key in seen_vendor_listings:
+                    continue
+                seen_vendor_listings.add(key)
+                listings.append({
+                    "provider_label": vendor_label,
+                    "label": vendor_label,
+                    "registry_provider": provider,
+                    "provider": provider or vendor_label,
+                    "in_registry": bool(provider),
+                    "listing_type": "game_catalogue_provider_field",
+                    "context": "embedded_game_catalogue",
+                    "link_host": "",
+                    "link_path": "",
+                    "page_url": url,
+                    "page_file": html_path.name,
+                    "scope": scope,
+                    "market_scope": market,
+                    "observed_at": observed,
+                    "source_type": "operator_website",
+                    "evidence_state": "operator_disclosure",
+                    "verification_status": "unverified",
+                    "matching_rule": "embedded_game_provider_field",
+                    "confidence": "medium" if provider else "low",
+                    "source_confidence": "high",
+                    "entity_match_confidence": "medium",
+                    "review_required": True,
+                    "not_game_catalogue_evidence": True,
+                })
+        else:
+            cards = extract_game_cards(
+                html,
+                domain=domain,
+                page_url=url,
+                page_file=html_path.name,
+                scope=scope,
+                market_scope=market,
+                observed_at=observed,
+                studio_by_label=by_label,
+                studio_by_compact=by_compact,
+                title_by_label=title_by_label,
+                title_by_compact=title_by_compact,
+                provider_codes=provider_codes,
+            )
+            cards.extend(extract_game_tile_cards(
+                html,
+                domain=domain,
+                page_url=url,
+                page_file=html_path.name,
+                scope=scope,
+                market_scope=market,
+                observed_at=observed,
+                studio_by_label=by_label,
+                studio_by_compact=by_compact,
+            ))
+        for listing in listings:
+            listing.setdefault(
+                "operator_listing_status",
+                "listed_by_operator_not_technically_confirmed",
+            )
+        provider_listings.extend(listings)
+        page_row["provider_listing_count"] = len(listings)
         game_cards.extend(cards)
         page_row["game_card_count"] = len(cards)
+        if scope == "terms" or "terms" in (url + " " + html_path.name).casefold():
+            findings_row = extract_terms_findings(
+                html, page_url=url, page_file=html_path.name
+            )
+            if findings_row:
+                terms_findings.append(findings_row)
         filters = extract_provider_filters(
             html,
             page_url=url,
@@ -1242,7 +1987,29 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
             continue
         seen_cards.add(key)
         unique_cards.append(card)
-    game_cards = unique_cards
+    # Collapse duplicate titles across captures (e.g. static tile on home plus
+    # richer embedded catalogue row on slots): prefer cards with provider data.
+    by_title: Dict[str, List[Dict[str, Any]]] = {}
+    for card in unique_cards:
+        by_title.setdefault(_compact(card.get("title")) or card.get("title", ""), []).append(card)
+    collapsed: List[Dict[str, Any]] = []
+    for title_key, rows in by_title.items():
+        if len(rows) == 1:
+            collapsed.append(rows[0])
+            continue
+        providers = {str(row.get("registry_provider") or "") for row in rows if row.get("registry_provider")}
+        if len(providers) == 1:
+            provider = next(iter(providers))
+            rich = [row for row in rows if row.get("registry_provider") == provider]
+            rich.sort(key=lambda row: (
+                len(str(row.get("launch_path") or "")),
+                len(str(row.get("game_id") or "")),
+                len(str(row.get("provider_code") or "")),
+            ), reverse=True)
+            collapsed.append(rich[0])
+        else:
+            collapsed.extend(rows)
+    game_cards = collapsed
 
     matched_cards = [card for card in game_cards if card.get("registry_provider")]
     card_providers = sorted({card["registry_provider"] for card in matched_cards})
@@ -1257,6 +2024,35 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
             row["reported_count"] for row in provider_filters
             if isinstance(row.get("reported_count"), int)
         ),
+    }
+    terms_summary = {
+        "pages_checked": len(terms_findings),
+        "company_ids": sorted({
+            cid for row in terms_findings for cid in (row.get("company_ids") or [])
+        }),
+        "permit_numbers": sorted({
+            num for row in terms_findings for num in (row.get("permit_numbers") or [])
+        }),
+        "certificate_numbers": sorted({
+            num for row in terms_findings for num in (row.get("certificate_numbers") or [])
+        }),
+        "legal_entity_mentions": sorted({
+            mention for row in terms_findings
+            for mention in (row.get("legal_entity_mentions") or [])
+        })[:30],
+        "latin_legal_entity_mentions": sorted({
+            mention for row in terms_findings
+            for mention in (row.get("latin_legal_entity_mentions") or [])
+        })[:30],
+        "restriction_mentions": [
+            snippet for row in terms_findings
+            for snippet in (row.get("restriction_mentions") or [])
+        ][:20],
+        "checks": {
+            "has_company_id": any((row.get("checks") or {}).get("has_company_id") for row in terms_findings),
+            "has_legal_entity_mention": any((row.get("checks") or {}).get("has_legal_entity_mention") for row in terms_findings),
+            "has_permit_reference": any((row.get("checks") or {}).get("has_permit_reference") for row in terms_findings),
+        },
     }
     evidence_records = dedupe_evidence(evidence_records)
     status = "completed" if pages else "not_collected"
@@ -1282,6 +2078,7 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
         "structured_domain_mismatches": structured_domain_mismatches[:30],
         "provider_listings": provider_listings[:250],
         "provider_summary": provider_summary,
+        "terms_findings": terms_summary,
         "game_cards": game_cards[:250],
         "game_cards_summary": game_cards_summary,
         "provider_filters": provider_filters[:250],

@@ -48,8 +48,9 @@ _MAX_RECORDS = 3000
 _MAX_PATH = 400
 
 _SCOPE_KEYWORDS = (
+    ("payments", ("payments", "payment", "deposit", "deposits", "withdraw", "withdrawals", "withdrawal", "cashier", "wallet", "banking", "payout")),
     ("terms", ("terms", "conditions", "legal", "privacy", "cookie", "cookies", "subprocessor")),
-    ("promotions", ("promotion", "promotions", "bonus", "bonuses", "offer", "offers", "promo")),
+    ("promotions", ("promotion", "promotions", "promos", "bonus", "bonuses", "offer", "offers", "promo")),
     ("sports", ("sports", "sport", "sportsbook", "betting", "odds")),
     ("loyalty", ("loyalty", "vip", "rewards", "gamification")),
     ("casino", ("casino", "slot", "slots", "games", "livecasino", "live-casino")),
@@ -123,7 +124,7 @@ def _is_first_party(host: str, domain: str) -> bool:
 
 def _norm_scope_hint(value: Any) -> str:
     text = str(value or "").strip().lower()
-    return text if text in {"home", "casino", "sports", "promotions", "loyalty", "terms", "other"} else ""
+    return text if text in {"home", "casino", "sports", "promotions", "loyalty", "terms", "payments", "other"} else ""
 
 
 def infer_scope(url: str, stem: str, domain: str = "") -> str:
@@ -132,9 +133,14 @@ def infer_scope(url: str, stem: str, domain: str = "") -> str:
         path = urlsplit(url or "").path or ""
     except ValueError:
         path = ""
+    path_tokens = set(re.findall(r"[a-z0-9]+", (path or "").casefold()))
+    for scope, keywords in _SCOPE_KEYWORDS:
+        if path_tokens & set(keywords):
+            return scope
     tokens = set(re.findall(r"[a-z0-9]+", (path + " " + stem).casefold()))
     if domain:
         tokens.discard(domain.casefold())
+    tokens -= path_tokens
     for scope, keywords in _SCOPE_KEYWORDS:
         if tokens & set(keywords):
             return scope

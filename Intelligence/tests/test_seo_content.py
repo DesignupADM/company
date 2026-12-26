@@ -24,6 +24,17 @@ class SeoContentDomainTests(unittest.TestCase):
             '<link rel="canonical" href="https://primebet.io/en/">'
             '<meta property="og:url" content="https://primebet.io/en/">'
             f'<script type="application/ld+json">{ld}</script>'
+            '<script type="application/ld+json">'
+            + json.dumps({
+                "@context": "https://schema.org",
+                "@type": "Organization",
+                "name": "Primebet",
+                "sameAs": [
+                    "https://www.facebook.com/primebet",
+                    "https://www.linkedin.com/company/primebet",
+                ],
+            })
+            + "</script>"
             "</head><body></body></html>",
             encoding="utf-8",
         )

@@ -60,11 +60,21 @@ Rules:
   confidence and citations, flag uncited or low-confidence claims, and never
   restate them as confirmed facts.
 - entity_resolution is the canonical resolved structure. Treat primary_entity as
-  the researched legal entity and keep brands, related entities and market
-  licensees distinct. Never attribute excluded_funding_rounds or
+  the researched legal entity (when operator_match_basis is
+  official_register_domain, it is the website's registered licence holder) and
+  keep brands, related entities, parent/sister companies and market licensees
+  distinct. Never attribute excluded_funding_rounds or
   excluded_research_claims to the researched operator; explicitly note when
   unrelated same-name claims were quarantined. Do not present former or
   transitioning people as current decision-makers.
+- Group official permits by licence holder and present the website operator's
+  permits first. Never merge permits from different companies into one
+  unlabelled list. Regulatory enforcement/settlement entries in
+  entity_resolution.enforcement_actions are third-party cited claims: when that
+  list is non-empty, always surface the date, amount, findings and attributed
+  companies as a red flag in COMPANY SNAPSHOT (never write "no enforcement
+  actions recorded"), and never attribute them to the website operator if it is
+  not in attributed_to.
 - contextual_evidence contains operator-published studio/provider mentions and
   JSON-LD; these are operator_disclosure only, not proof of a technical
   integration, game-catalogue entry or commercial relationship. Keep them
@@ -89,7 +99,18 @@ Rules:
   technical integration or a commercial contract.
 - catalogue_resolution reports reusable game-registry matches and ambiguous
   candidates. Unresolved or ambiguous titles are review candidates, not
-  confirmed provider relationships.
+  confirmed provider relationships. Provider entries with
+  operator_listing_status "listed_by_operator_not_technically_confirmed" are
+  operator-disclosed studio listings, not technical integrations.
+- igaming findings with state "request_blocked" are failed/blocked provider
+  requests (for example an HTTP 403 widget loader); report them as leads only
+  and never as proof that the provider runs the sportsbook or platform.
+- regulatory records with official_register_match must list permit/licence
+  numbers, English permit types where supplied, and expiry dates. If
+  contextual_evidence.terms_findings exists, explicitly state whether the terms
+  page mentions the company ID, legal entity name, and permit numbers.
+- Do not propose regulatory lookups for sources already listed in
+  enrichment_plan.summary.already_queried_regulatory_sources.
 - enrichment_plan lists selective research actions. Deterministic/registry
   matches need no paid research; summarize paid/network actions as proposed
   next steps requiring approval, not as facts. The selective fifth Exa
@@ -814,6 +835,7 @@ def _project_contextual_evidence(contextual: Any) -> Dict[str, Any]:
         "game_cards": game_cards,
         "provider_filter_summary": contextual.get("provider_filter_summary", {}),
         "provider_filters": provider_filters,
+        "terms_findings": contextual.get("terms_findings", {}),
         "pages": pages,
         "warnings": contextual.get("warnings", []),
         "limitations": contextual.get("limitations", []),
@@ -999,6 +1021,8 @@ def _project_provider_resolution(resolution: Any) -> Dict[str, Any]:
                 "in_registry": bool(row.get("in_registry")),
                 "kind": row.get("kind"),
                 "deployment_status": row.get("deployment_status"),
+                "operator_listing_status": row.get("operator_listing_status"),
+                "blocked_request_observed": bool(row.get("blocked_request_observed")),
                 "integration_confidence": row.get("integration_confidence"),
                 "source_confidence": row.get("source_confidence"),
                 "entity_match_confidence": row.get("entity_match_confidence"),
@@ -1090,6 +1114,23 @@ def _project_scope_discovery(scope: Any) -> Dict[str, Any]:
             "complete_scopes": pass_a.get("complete_scopes", []),
             "restricted_scopes": pass_a.get("restricted_scopes", []),
             "discovered_link_scopes": pass_a.get("discovered_link_scopes", []),
+            "sitemap_files_count": pass_a.get("sitemap_files_count", 0),
+            "sitemap_urls_total": pass_a.get("sitemap_urls_total", 0),
+            "sitemap_scopes": pass_a.get("sitemap_scopes", []),
+        },
+        "sitemap": {
+            "declared_sitemaps": [
+                _truncate(str(item), 300)
+                for item in ((scope.get("sitemap") or {}).get("declared_sitemaps") or [])[:5]
+                if item
+            ],
+            "urls_total": (scope.get("sitemap") or {}).get("urls_total", 0),
+            "scopes_found": (scope.get("sitemap") or {}).get("scopes_found", []),
+            "urls_by_scope_counts": {
+                str(scope_name): len(urls)
+                for scope_name, urls in ((scope.get("sitemap") or {}).get("urls_by_scope") or {}).items()
+                if isinstance(urls, list)
+            },
         },
         "intelligence_gaps": [
             {
@@ -1108,7 +1149,9 @@ def _project_scope_discovery(scope: Any) -> Dict[str, Any]:
                 {
                     "url": _truncate(row.get("url"), 200),
                     "scope": row.get("scope"),
+                    "subkind": row.get("subkind"),
                     "priority": row.get("priority"),
+                    "discovered_via": row.get("discovered_via"),
                     "triggers": (row.get("triggers") or [])[:5],
                 }
                 for row in (pass_b.get("targets") or [])[:10]
@@ -1118,6 +1161,38 @@ def _project_scope_discovery(scope: Any) -> Dict[str, Any]:
             "success": pass_b.get("success"),
         },
         "review_required": bool(scope.get("review_required")),
+    }
+
+
+def _project_page_discovery(plan: Any) -> Dict[str, Any]:
+    if not isinstance(plan, dict):
+        return {}
+    priorities = []
+    for row in (plan.get("priorities") or [])[:10]:
+        if not isinstance(row, dict):
+            continue
+        priorities.append({
+            "priority": row.get("priority"),
+            "category": row.get("category"),
+            "label": row.get("label"),
+            "what_to_collect": _truncate(str(row.get("what_to_collect") or ""), 180),
+            "status": row.get("status"),
+            "requires_login": bool(row.get("requires_login")),
+            "access_note": _truncate(str(row.get("access_note") or ""), 240) or None,
+            "robots_disallowed_paths": list(row.get("robots_disallowed_paths") or []),
+            "selected_urls": [
+                _truncate(str(item.get("url") or ""), 250)
+                for item in (row.get("selected_targets") or [])[:4]
+                if isinstance(item, dict)
+            ],
+        })
+    return {
+        "schema": plan.get("schema"),
+        "domain": plan.get("domain"),
+        "summary": plan.get("summary", {}),
+        "priorities": priorities,
+        "missing_categories": plan.get("missing_categories", []),
+        "login_required_categories": plan.get("login_required_categories", []),
     }
 
 
@@ -1134,6 +1209,7 @@ def _project_entity_resolution(entity: Any) -> Dict[str, Any]:
             "name": row.get("name"),
             "is_primary": bool(row.get("is_primary")),
             "role": row.get("role"),
+            "relationship_to_website_operator": row.get("relationship_to_website_operator"),
             "jurisdictions": row.get("jurisdictions", []),
             "registration_numbers": row.get("registration_numbers", []),
             "source_confidence": row.get("source_confidence"),
@@ -1220,6 +1296,9 @@ def _project_entity_resolution(entity: Any) -> Dict[str, Any]:
             "name": primary.get("name"),
             "jurisdictions": primary.get("jurisdictions", []),
             "registration_numbers": primary.get("registration_numbers", []),
+            "operator_match_basis": primary.get("operator_match_basis"),
+            "website_operator": bool(primary.get("website_operator")),
+            "exa_primary_name": primary.get("exa_primary_name"),
             "source_confidence": primary.get("source_confidence"),
             "entity_match_confidence": primary.get("entity_match_confidence"),
         },
@@ -1227,6 +1306,25 @@ def _project_entity_resolution(entity: Any) -> Dict[str, Any]:
         "brands": entity.get("brands", []),
         "domains": entity.get("domains", []),
         "licenses": licenses,
+        "enforcement_actions": [
+            {
+                "authority": row.get("authority"),
+                "action_type": row.get("action_type"),
+                "status": row.get("status"),
+                "date": row.get("date"),
+                "amount": row.get("amount"),
+                "findings": row.get("findings"),
+                "summary": _truncate(str(row.get("summary") or ""), 500),
+                "holder_name": row.get("holder_name"),
+                "attributed_to": list(row.get("attributed_to") or [])[:10],
+                "source_url": _truncate(str(row.get("source_url") or ""), 300),
+                "evidence_state": row.get("evidence_state"),
+                "verification_status": row.get("verification_status"),
+                "review_required": bool(row.get("review_required")),
+            }
+            for row in (entity.get("enforcement_actions") or [])[:10]
+            if isinstance(row, dict)
+        ],
         "relationships": relationships,
         "people": people,
         "funding": {
@@ -1260,6 +1358,8 @@ def _project_coverage(coverage: Any) -> Dict[str, Any]:
         "capture_page_coverage": coverage.get("capture_page_coverage"),
         "scope_coverage": coverage.get("scope_coverage"),
         "captured_scopes": coverage.get("captured_scopes", []),
+        "partially_captured_scopes": coverage.get("partially_captured_scopes", []),
+        "partial_scope_pages": coverage.get("partial_scope_pages", {}),
         "expected_scopes": coverage.get("expected_scopes", []),
         "missing_scopes": coverage.get("missing_scopes", []),
         "limited_scope": coverage.get("limited_scope"),
@@ -1340,6 +1440,7 @@ def build_ai_context(
         "entity_resolution": _project_entity_resolution(report.get("entity_resolution")),
         "coverage": _project_coverage(report.get("coverage")),
         "scope_discovery": _project_scope_discovery(report.get("scope_discovery")),
+        "page_discovery": _project_page_discovery(report.get("page_discovery")),
         "enrichment_plan": _project_enrichment_plan(report.get("enrichment_plan")),
         "normalized_evidence": _project_normalized_evidence(report.get("normalized_evidence")),
         "exa_research": _project_exa_research(report.get("exa_research")),
@@ -1398,6 +1499,333 @@ def build_ai_context(
             serialized = json.dumps(context, ensure_ascii=False, default=str)
     return context
 
+
+def build_short_summary(
+    report: Dict[str, Any], company_name: Optional[str] = None
+) -> str:
+    """Deterministic operator/permit/sportsbook/studio/tools/unknowns header."""
+    report = report if isinstance(report, dict) else {}
+    domain = str(report.get("domain") or "").strip()
+    entity = report.get("entity_resolution") if isinstance(report.get("entity_resolution"), dict) else {}
+    primary = entity.get("primary_entity") if isinstance(entity.get("primary_entity"), dict) else {}
+    entity_name = str(primary.get("name") or company_name or domain or "Unknown")
+    reg_numbers = [str(v) for v in (primary.get("registration_numbers") or []) if str(v).strip()]
+    jurisdictions = [str(v) for v in (primary.get("jurisdictions") or []) if str(v).strip()]
+    company_bits = [entity_name]
+    if primary.get("operator_match_basis") == "official_register_domain":
+        company_bits.append("website operator / official register domain licence holder")
+    elif primary.get("website_operator"):
+        company_bits.append("website operator")
+    if jurisdictions:
+        company_bits.append("jurisdiction: " + ", ".join(jurisdictions))
+    if reg_numbers:
+        company_bits.append("registration/ID: " + "; ".join(reg_numbers[:3]))
+    if primary.get("entity_match_confidence"):
+        company_bits.append("match confidence: " + str(primary.get("entity_match_confidence")))
+    company_line = "Company: " + "; ".join(company_bits)
+
+    # Group official permits by holder, website operator first.
+    permit_groups: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    regulatory = report.get("regulatory") if isinstance(report.get("regulatory"), dict) else {}
+    official_records = [
+        row for row in (regulatory.get("records") or [])
+        if isinstance(row, dict)
+        and str(row.get("verification_status") or "") == "official_register_match"
+    ]
+    entity_licenses = entity.get("licenses") if isinstance(entity.get("licenses"), list) else []
+    license_rows = official_records or entity_licenses
+    for row in license_rows:
+        if not isinstance(row, dict):
+            continue
+        if str(row.get("verification_status") or "") != "official_register_match":
+            continue
+        holder = str(row.get("holder_name") or "Unmatched holder").strip() or "Unmatched holder"
+        number = str(row.get("license_number") or "no-number").strip() or "no-number"
+        license_type = str(row.get("license_type") or "").strip()
+        group_key = f"{number}|{license_type}"
+        if holder not in permit_groups:
+            permit_groups[holder] = {}
+        entry = permit_groups[holder].setdefault(
+            group_key,
+            {"row": row, "number": number, "activities": [], "types": []},
+        )
+        if license_type and license_type not in entry["types"]:
+            entry["types"].append(license_type)
+        for activity in row.get("activities") or []:
+            text = str(activity or "").strip()
+            if text and text not in entry["activities"]:
+                entry["activities"].append(text)
+
+    permit_lines: List[str] = []
+    ordered_holders = sorted(
+        permit_groups,
+        key=lambda name: (0 if name == entity_name else 1, name.casefold()),
+    )
+    for holder in ordered_holders:
+        permits = []
+        for entry in permit_groups[holder].values():
+            row = entry["row"]
+            number = entry["number"]
+            metadata = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
+            permit_type = str(metadata.get("permit_class_english") or "").strip()
+            if not permit_type:
+                official_type = str(
+                    row.get("official_license_type")
+                    or (entry["types"][0] if entry["types"] else "")
+                    or row.get("license_type")
+                    or ""
+                ).strip()
+                activities = entry["activities"]
+                if activities:
+                    if (
+                        official_type
+                        and official_type not in activities
+                        and len(official_type) <= 60
+                    ):
+                        permit_type = f"{official_type}: {', '.join(activities)}"
+                    else:
+                        permit_type = ", ".join(activities)
+                else:
+                    permit_type = official_type
+            expires = row.get("expiry_date") or metadata.get("term_end_date")
+            issued = row.get("issue_date")
+            parts = [number, permit_type or "type not stated"]
+            if issued:
+                parts.append("issued " + str(issued))
+            if expires:
+                parts.append("expires " + str(expires))
+            if row.get("status"):
+                parts.append("status: " + str(row.get("status")))
+            permits.append(" — ".join([parts[0], ", ".join(parts[1:])]))
+        # Attach legal entity registration number(s) where known.
+        holder_entity = next(
+            (
+                row for row in (entity.get("entities") or [])
+                if isinstance(row, dict)
+                and str(row.get("name") or "").strip().casefold() == holder.casefold()
+            ),
+            None,
+        )
+        holder_ids = [
+            str(item) for item in ((holder_entity or {}).get("registration_numbers") or [])
+            if str(item).strip()
+        ]
+        holder_label = holder
+        if holder_ids:
+            holder_label += " [" + "; ".join(holder_ids[:2]) + "]"
+        holder_suffix = " (website operator)" if holder == entity_name else ""
+        permit_lines.append(
+            f"Permits: {holder_label}{holder_suffix}: " + "; ".join(permits[:12])
+        )
+    if not permit_lines:
+        permit_lines = ["Permits: no official register matches recorded"]
+
+    # Enforcement / settlement red flags (third-party cited claims, attributed).
+    action_lines: List[str] = []
+    for action in entity.get("enforcement_actions") or []:
+        if not isinstance(action, dict):
+            continue
+        date = str(action.get("date") or "").strip() or "date not stated"
+        amount = str(action.get("amount") or "").strip()
+        authority = str(action.get("authority") or "Regulator").strip()
+        action_type = str(action.get("action_type") or "regulatory action").strip()
+        findings = str(action.get("findings") or "").strip()
+        attributed = [str(item) for item in (action.get("attributed_to") or []) if str(item).strip()]
+        bits = [f"{date} {authority} {action_type}"]
+        if amount:
+            bits.append(amount)
+        if findings:
+            bits.append(findings)
+        if attributed:
+            bits.append("attributed to " + ", ".join(attributed))
+            if entity_name and entity_name not in attributed:
+                bits.append(f"not attributed to website operator {entity_name}")
+        bits.append("cited external claim, verify against regulator")
+        action_lines.append("Regulatory action: " + "; ".join(bits) + ".")
+
+    contextual = report.get("contextual_evidence") if isinstance(report.get("contextual_evidence"), dict) else {}
+    terms = contextual.get("terms_findings") if isinstance(contextual.get("terms_findings"), dict) else {}
+    terms_line = "Terms page: not checked or not captured."
+    if terms.get("pages_checked"):
+        ids = [str(v) for v in (terms.get("company_ids") or [])]
+        primary_ids = set(re.findall(r"\b\d{9}\b", " ".join(reg_numbers)))
+        matched_ids = sorted(primary_ids & set(ids))
+        mentions = [str(v) for v in (terms.get("legal_entity_mentions") or [])][:3]
+        latin_mentions = [str(v) for v in (terms.get("latin_legal_entity_mentions") or [])][:3]
+        permit_refs = [str(v) for v in (terms.get("permit_numbers") or [])][:8]
+        details = []
+        if matched_ids:
+            details.append("confirms company ID " + ", ".join(matched_ids))
+        elif ids:
+            details.append("company IDs observed: " + ", ".join(ids[:5]))
+        else:
+            details.append("no 9-digit company ID found")
+        if mentions or latin_mentions:
+            details.append(
+                "legal entity wording: " + ", ".join((mentions + latin_mentions)[:5])
+            )
+        else:
+            details.append("no legal entity wording found")
+        combined_mentions = " ".join(mentions + latin_mentions).casefold()
+        if entity_name and entity_name.casefold() in combined_mentions:
+            details.append(f"legal name '{entity_name}' appears verbatim")
+        elif entity_name and entity_name.lower() not in {"unknown", domain.lower()}:
+            details.append(f"legal name '{entity_name}' is not verbatim on the page")
+        if permit_refs:
+            details.append("permit references: " + ", ".join(permit_refs))
+        terms_line = "Terms page: " + "; ".join(details) + "."
+
+    igaming = report.get("igaming_stack") if isinstance(report.get("igaming_stack"), dict) else {}
+    sports_leads = []
+    seen_leads = set()
+    for finding in igaming.get("findings") or []:
+        if not isinstance(finding, dict):
+            continue
+        if str(finding.get("state") or "") not in {"request_blocked", "endpoint_blocked"}:
+            continue
+        component = str(finding.get("component") or "")
+        if component not in {"sportsbook", "sports_widget", "sportsbook_ui", "sports_data", "odds_feed"}:
+            continue
+        provider = str(finding.get("provider") or "")
+        if not provider or provider in seen_leads:
+            continue
+        seen_leads.add(provider)
+        obs = []
+        for signal in finding.get("signals") or []:
+            if isinstance(signal, dict):
+                obs.extend(str(x) for x in (signal.get("observations") or []))
+        status_text = ", ".join(sorted(set(obs))[:2]) or "blocked"
+        sports_leads.append(
+            f"{provider} {component} request blocked ({status_text}) — lead only, not proof of sportsbook platform"
+        )
+    providers = report.get("provider_resolution") if isinstance(report.get("provider_resolution"), dict) else {}
+    provider_rows = providers.get("providers") if isinstance(providers.get("providers"), dict) else {}
+    if not sports_leads:
+        for name, row in provider_rows.items():
+            if not isinstance(row, dict):
+                continue
+            if row.get("deployment_status") == "request_blocked":
+                sports_leads.append(f"{name} request blocked — lead only, not proof of platform")
+    # Surface sportsbook platform evidence captured on a sports page.
+    sports_observed = []
+    for finding in igaming.get("findings") or []:
+        if not isinstance(finding, dict):
+            continue
+        component = str(finding.get("component") or "")
+        if component not in {"sportsbook", "sportsbook_ui", "sports_data", "odds_feed", "sports_widget"}:
+            continue
+        if str(finding.get("state") or "") in {"request_blocked", "endpoint_blocked"}:
+            continue
+        provider = str(finding.get("provider") or "").strip()
+        if provider and provider not in sports_observed:
+            sports_observed.append(provider)
+    for name, row in provider_rows.items():
+        if not isinstance(row, dict):
+            continue
+        stages = row.get("relationship_stages") if isinstance(row.get("relationship_stages"), dict) else {}
+        if row.get("kind") in {"sportsbook", "sportsbook_ui", "sports_data", "odds_feed"} and (
+            stages.get("technical_delivery") == "observed"
+            or row.get("deployment_status") == "technically_observed"
+        ):
+            if name not in sports_observed:
+                sports_observed.append(name)
+    sports_bits = list(sports_leads[:4])
+    if sports_observed:
+        sports_bits.append(
+            "observed sportsbook component evidence: "
+            + ", ".join(sorted(sports_observed)[:5])
+            + " (passive reference, not commercial confirmation)"
+        )
+    sports_line = "Sportsbook lead: " + ("; ".join(sports_bits) if sports_bits else "none confirmed")
+
+    operator_studios = []
+    technical_studios = []
+    for name, row in provider_rows.items():
+        if not isinstance(row, dict) or row.get("kind") != "game_supplier":
+            continue
+        if row.get("operator_listing_status") == "listed_by_operator_not_technically_confirmed":
+            operator_studios.append(name)
+        if row.get("relationship_stages", {}).get("technical_delivery") == "observed":
+            technical_studios.append(name)
+    studio_parts = []
+    if operator_studios:
+        studio_parts.append(
+            "listed by operator, not technically confirmed: "
+            + ", ".join(sorted(operator_studios)[:40])
+        )
+    if technical_studios:
+        studio_parts.append(
+            "technically observed: " + ", ".join(sorted(technical_studios)[:20])
+        )
+    studios_line = "Game studios: " + ("; ".join(studio_parts) if studio_parts else "none resolved")
+
+    tools = []
+    for name, row in provider_rows.items():
+        if not isinstance(row, dict):
+            continue
+        if row.get("kind") != "technology_provider":
+            continue
+        stages = row.get("relationship_stages") if isinstance(row.get("relationship_stages"), dict) else {}
+        if stages.get("technical_delivery") == "observed":
+            tools.append(name)
+    tools_line = "Key tools: " + (", ".join(sorted(tools)[:25]) if tools else "none technically observed")
+
+    unknowns = []
+    coverage = report.get("coverage") if isinstance(report.get("coverage"), dict) else {}
+    if coverage.get("missing_scopes"):
+        unknowns.append("missing scopes: " + ", ".join(str(v) for v in coverage.get("missing_scopes") or []))
+    partial_scopes = [str(v) for v in (coverage.get("partially_captured_scopes") or []) if str(v).strip()]
+    if partial_scopes:
+        unknowns.append("partly captured scopes: " + ", ".join(partial_scopes))
+    partial_pages = coverage.get("partial_scope_pages") if isinstance(coverage.get("partial_scope_pages"), dict) else {}
+    for scope, rows in partial_pages.items():
+        for row in rows or []:
+            if isinstance(row, dict):
+                missing_page = row.get("page_url") or row.get("capture_id") or "unknown page"
+                reason = row.get("reason") or ", ".join(row.get("warnings") or []) or "incomplete"
+                unknowns.append(
+                    f"partly captured {scope}: missing/incomplete page {missing_page} ({reason})"
+                )
+    page_plan = report.get("page_discovery") if isinstance(report.get("page_discovery"), dict) else {}
+    for row in page_plan.get("priorities") or []:
+        if not isinstance(row, dict):
+            continue
+        if row.get("status") == "login_required_or_private":
+            unknowns.append(
+                f"{row.get('label') or row.get('category')} appears login-required/private"
+                + (" (" + ", ".join(str(p) for p in row.get("robots_disallowed_paths") or []) + ")" if row.get("robots_disallowed_paths") else "")
+            )
+        elif row.get("status") == "not_found":
+            unknowns.append(f"{row.get('label') or row.get('category')} page not found")
+    if any(
+        "payment" in str(item).casefold()
+        for item in unknowns
+    ):
+        unknowns.append("payment vendors unknown")
+    # Surface failed external research directions plainly.
+    exa = report.get("exa_research") if isinstance(report.get("exa_research"), dict) else {}
+    failed_sources = []
+    for name, section in (exa.get("directions") or {}).items():
+        if not isinstance(section, dict) or section.get("status") != "error":
+            continue
+        failed_sources.append(f"{name} ({section.get('reason') or 'error'})")
+    for item in failed_sources:
+        unknowns.append(f"Exa direction failed: {item}")
+    unknowns.append("commercial contracts unverified")
+    unknowns_line = "Unknowns: " + "; ".join(unknowns)
+
+    lines = [
+        "SHORT SUMMARY",
+        company_line,
+        *permit_lines,
+        *action_lines,
+        terms_line,
+        sports_line,
+        studios_line,
+        tools_line,
+        unknowns_line,
+    ]
+    return "\n".join(lines) + "\n"
 
 def _clean_output(text: str) -> str:
     text = (text or "").strip()
@@ -1531,8 +1959,9 @@ def run_ai_summary(
             text = _clean_output(response.get("content", ""))
             if not text.strip():
                 raise RuntimeError("provider_response_invalid")
+            short_summary = build_short_summary(report, company_name=company_name)
             output_path = analysis_dir / OUTPUT_FILENAME
-            output_path.write_text(text, encoding="utf-8")
+            output_path.write_text(short_summary + "\n" + text, encoding="utf-8")
             metadata.update({
                 "status": "completed",
                 "reason": None,
