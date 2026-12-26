@@ -791,22 +791,29 @@ def build_entity_resolution(
             "source_id": row.get("source_id"),
         }
         regulatory_matches.append(official_record)
-        # Corroborate an existing Exa licence by number or matching jurisdiction/holder.
+        # Corroborate an existing Exa licence only when the published licence
+        # number matches. Distinct official permits from the same holder must
+        # remain separate records (for example land-based vs online permits).
         matched_existing = False
         for license_record in licenses:
-            same_number = (
-                official_record["license_number"]
-                and _compact_name(license_record["license_number"]) == _compact_name(official_record["license_number"])
+            existing_number = str(license_record.get("license_number") or "").strip()
+            official_number = str(official_record.get("license_number") or "").strip()
+            same_number = bool(
+                official_number
+                and existing_number
+                and _compact_name(existing_number) == _compact_name(official_number)
             )
-            same_holder = (
+            same_unnumbered_holder = bool(
                 holder_id
+                and not official_number
+                and not existing_number
                 and license_record.get("holder_entity_id") == holder_id
                 and _norm_name(license_record.get("jurisdiction") or "")
                 and _norm_name(official_record.get("jurisdiction") or "")
                 and _norm_name(license_record.get("jurisdiction") or "")
                 in _norm_name(official_record.get("jurisdiction") or "")
             )
-            if same_number or same_holder:
+            if same_number or same_unnumbered_holder:
                 license_record["verification_status"] = "official_register_match"
                 license_record["evidence_state"] = "regulatory_verification"
                 license_record["official_source_url"] = official_record["source_url"]
@@ -816,6 +823,7 @@ def build_entity_resolution(
                     license_record["holder_entity_id"] = holder_id
                     license_record["holder_name"] = official_record["holder_name"]
                 matched_existing = True
+                break
         if not matched_existing:
             licenses.append(official_record)
         if holder_id:
@@ -1006,7 +1014,78 @@ def build_entity_resolution(
             evidence_ref=f"igaming:{component}:{state}",
         )
 
+    seo_result = results.get("seo_content") if isinstance(results.get("seo_content"), dict) else {}
+    seo_mismatches = seo_result.get("domain_mismatches") if isinstance(seo_result.get("domain_mismatches"), list) else []
+    for row in seo_mismatches:
+        if not isinstance(row, dict):
+            continue
+        warnings.append("seo_domain_mismatch")
+        evidence_records.append(make_evidence(
+            entity_id=primary_id,
+            claim_type="seo_domain_mismatch",
+            claim_value={
+                "field": row.get("field"),
+                "declared_domain": row.get("declared_domain"),
+                "expected_domain": row.get("expected_domain"),
+                "page_file": row.get("page_file"),
+            },
+            source_url=f"https://{domain}/",
+            source_type="operator_website",
+            observed_at=observed,
+            market_scope="global",
+            evidence_state="operator_disclosure",
+            verification_status="unverified",
+            matching_rule="seo_domain_mismatch",
+            confidence="medium",
+            source_confidence="high",
+            entity_match_confidence="medium",
+            review_required=True,
+        ))
+
     contextual = results.get("contextual_evidence") if isinstance(results.get("contextual_evidence"), dict) else {}
+    structured_mismatches = (
+        contextual.get("structured_domain_mismatches")
+        if isinstance(contextual.get("structured_domain_mismatches"), list)
+        else []
+    )
+    for entity in contextual.get("structured_entities") or []:
+        if isinstance(entity, dict) and entity.get("domain_mismatch"):
+            structured_mismatches.append(entity)
+    seen_mismatches = set()
+    for entity in structured_mismatches:
+        if not isinstance(entity, dict):
+            continue
+        key = (
+            str(entity.get("page_url") or ""),
+            str(entity.get("declared_domain") or ""),
+            str(entity.get("expected_domain") or ""),
+        )
+        if key in seen_mismatches:
+            continue
+        seen_mismatches.add(key)
+        warnings.append("structured_data_domain_mismatch")
+        evidence_records.append(make_evidence(
+            entity_id=primary_id,
+            claim_type="structured_domain_mismatch",
+            claim_value={
+                "structured_name": str(entity.get("name") or "")[:200],
+                "structured_url": str(entity.get("url") or "")[:300],
+                "declared_domain": entity.get("declared_domain"),
+                "expected_domain": entity.get("expected_domain"),
+                "mismatch_field": entity.get("domain_mismatch_field"),
+            },
+            source_url=str(entity.get("page_url") or ""),
+            source_type="operator_website",
+            observed_at=observed,
+            market_scope="global",
+            evidence_state="operator_disclosure",
+            verification_status="unverified",
+            matching_rule="json_ld_domain_mismatch",
+            confidence="medium",
+            source_confidence="high",
+            entity_match_confidence="medium",
+            review_required=True,
+        ))
     for listing in contextual.get("provider_listings") or []:
         if not isinstance(listing, dict):
             continue

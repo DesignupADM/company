@@ -136,6 +136,47 @@ class ContextualEvidenceTests(unittest.TestCase):
             ["Wilderness Wolves", "Zombolics", "Ultimate Golden Dragon"],
         )
 
+    def test_flags_structured_data_domain_mismatch(self):
+        html = (
+            "<html><head><title>Primebet</title>"
+            '<script type="application/ld+json">'
+            + json.dumps({
+                "@context": "https://schema.org",
+                "@type": "Organization",
+                "name": "Primebet",
+                "url": "https://primebet.io",
+                "logo": "https://primebet.io/brand/primebet/icon-512.png",
+            })
+            + "</script></head><body><h1>Primebet</h1></body></html>"
+        )
+        (self.raw / "network_primebet.link.har").write_text(
+            json.dumps({"log": {"entries": [{
+                "request": {"method": "GET", "url": "https://primebet.link/en/"},
+                "response": {"status": 200, "content": {"mimeType": "text/html"}},
+            }]}}),
+            encoding="utf-8",
+        )
+        (self.raw / "network_primebet.link.html").write_text(html, encoding="utf-8")
+        result = analyze(self.raw)
+        self.assertEqual(result["json_ld_summary"]["domain_mismatch_count"], 1)
+        entity = result["structured_entities"][0]
+        self.assertTrue(entity["domain_mismatch"])
+        self.assertEqual(entity["expected_domain"], "primebet.link")
+        self.assertEqual(entity["declared_domain"], "primebet.io")
+        self.assertEqual(
+            entity["domain_mismatch_type"], "structured_data_domain_mismatch"
+        )
+        self.assertIn("structured_data_domain_mismatch", result["warnings"])
+        self.assertEqual(len(result["structured_domain_mismatches"]), 1)
+
+        # Same-domain structured data is not flagged.
+        matching = html.replace("https://primebet.io", "https://www.primebet.link")
+        (self.raw / "network_primebet.link.html").write_text(matching, encoding="utf-8")
+        clean = analyze(self.raw)
+        self.assertEqual(clean["json_ld_summary"]["domain_mismatch_count"], 0)
+        self.assertFalse(clean["structured_entities"][0]["domain_mismatch"])
+        self.assertNotIn("structured_data_domain_mismatch", clean["warnings"])
+
     def test_robots_only_returns_restricted_status(self):
         (self.raw / "example.com__robots.txt_abc123.html").write_text(
             "User-agent: *\nDisallow:", encoding="utf-8"

@@ -55,6 +55,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from Intelligence.capture_restrictions import (
+    har_header_restriction_signals,
+    restriction_warning_codes,
+)
+
 logger = logging.getLogger(__name__)
 
 SCHEMA = "igaming_stack/1"
@@ -535,6 +540,7 @@ def _run_capture(
         "reason": None,
         "coverage": None,
         "warnings": [],
+        "restriction_signals": [],
         "excluded_assets": {},
         "conflicting_pairs": [],
         "findings": [],
@@ -548,6 +554,14 @@ def _run_capture(
         return base
 
     restricted = cap.restricted
+    header_signals = (
+        har_header_restriction_signals(cap.har_path)
+        if cap.har_path is not None else []
+    )
+    if header_signals:
+        restricted = True
+        base["restriction_signals"] = header_signals
+        base["warnings"] = restriction_warning_codes(header_signals)
     html_text = ""
     try:
         if not restricted:
@@ -596,7 +610,7 @@ def _run_capture(
             temp_dir.cleanup()
 
     base["coverage"] = result.get("coverage", {})
-    base["warnings"] = list(result.get("warnings", []))
+    base["warnings"] = sorted(set(base.get("warnings") or []) | set(result.get("warnings", [])))
     base["excluded_assets"] = result.get("excluded_assets", {})
     base["conflicting_pairs"] = result.get("conflicting_pairs", [])
     base["findings"] = result.get("findings", [])

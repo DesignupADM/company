@@ -103,6 +103,40 @@ class EvidenceNormalizerTests(unittest.TestCase):
         self.assertNotIn("records", summary)
         self.assertNotIn(RAW_HTML_SECRET, json.dumps(summary))
 
+    def test_blocked_response_header_marks_capture_restricted(self):
+        har = {
+            "log": {
+                "entries": [{
+                    "request": {"method": "GET", "url": "https://primebet.link/en/"},
+                    "response": {
+                        "status": 200,
+                        "headers": [{
+                            "name": "x-mb-geo",
+                            "value": "country=GB hard=false blocked=true timeGated=true",
+                        }],
+                        "content": {"mimeType": "text/html"},
+                    },
+                }]
+            }
+        }
+        (self.raw / "network_primebet.link.har").write_text(
+            json.dumps(har), encoding="utf-8"
+        )
+        (self.raw / "network_primebet.link.html").write_text(
+            "<html><head><title>Primebet</title></head><body></body></html>",
+            encoding="utf-8",
+        )
+        result = build_normalized_evidence(self.raw, domain="primebet.link")
+        capture = next(
+            row for row in result["captures"] if row["capture_id"] == "network_primebet.link"
+        )
+        self.assertTrue(capture["restricted"])
+        self.assertEqual(capture["content_status"], "restricted")
+        self.assertEqual(capture["restriction_signals"][0]["country"], "GB")
+        self.assertIn("geo_blocked_response_header", capture["warnings"])
+        self.assertIn("geo_blocked_response_header", result["warnings"])
+        self.assertEqual(result["summary"]["restricted_captures"], 1)
+
     def test_normalize_url_keeps_only_keys(self):
         parsed = normalize_url("https://Example.com/a/b?token=SECRET&x=1")
         self.assertEqual(parsed["host"], "example.com")

@@ -486,6 +486,28 @@ def _base_domain(host: str) -> str:
     return host
 
 
+def _host_from_url(value: Any) -> str:
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    try:
+        return (urlsplit(text).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return ""
+
+
+def _domain_matches_host(declared_host: str, expected_host: str) -> bool:
+    declared = str(declared_host or "").lower().rstrip(".").removeprefix("www.")
+    expected = str(expected_host or "").lower().rstrip(".").removeprefix("www.")
+    if not declared or not expected:
+        return True
+    return (
+        declared == expected
+        or declared.endswith("." + expected)
+        or expected.endswith("." + declared)
+    )
+
+
 def _is_ignored_host(host: str, page_host: str, domain: str) -> bool:
     host = host.lower().strip(".")
     if not host:
@@ -670,11 +692,19 @@ def extract_json_ld_entities(
                 parent_name = _small_scalar(parent.get("name"), 200)
             elif isinstance(parent, str):
                 parent_name = _small_scalar(parent, 200)
+            entity_url = _small_scalar(node.get("url"), 400)
+            expected_host = _host_from_url(page_url)
+            declared_host = _host_from_url(entity_url)
+            domain_mismatch = bool(
+                declared_host
+                and expected_host
+                and not _domain_matches_host(declared_host, expected_host)
+            )
             entity = {
                 "types": types,
                 "name": name,
                 "legal_name": legal_name,
-                "url": _small_scalar(node.get("url"), 400),
+                "url": entity_url,
                 "logo": _small_scalar(node.get("logo"), 400) if isinstance(node.get("logo"), str) else None,
                 "same_as": same_as,
                 "address": _normalize_address(node.get("address")),
@@ -684,6 +714,13 @@ def extract_json_ld_entities(
                 "parent_organization": parent_name,
                 "page_url": page_url,
                 "page_file": page_file,
+                "expected_domain": expected_host or None,
+                "declared_domain": declared_host or None,
+                "domain_mismatch": domain_mismatch,
+                "domain_mismatch_type": (
+                    "structured_data_domain_mismatch" if domain_mismatch else None
+                ),
+                "domain_mismatch_field": "url" if domain_mismatch else None,
                 "source_type": "operator_website",
                 "evidence_state": "operator_disclosure",
                 "review_required": True,
@@ -918,6 +955,7 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
     warnings: set = set()
     pages: List[Dict[str, Any]] = []
     structured_entities: List[Dict[str, Any]] = []
+    structured_domain_mismatches: List[Dict[str, Any]] = []
     provider_listings: List[Dict[str, Any]] = []
     game_cards: List[Dict[str, Any]] = []
     provider_filters: List[Dict[str, Any]] = []
@@ -989,7 +1027,15 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
         json_ld_parse_errors += errors
         structured_type_counts.update(type_counts)
         structured_entities.extend(entities)
+        page_mismatches = [
+            entity for entity in entities
+            if entity.get("domain_mismatch")
+        ]
+        structured_domain_mismatches.extend(page_mismatches)
+        if page_mismatches:
+            warnings.add("structured_data_domain_mismatch")
         page_row["json_ld_blocks"] = blocks
+        page_row["structured_data_domain_mismatch_count"] = len(page_mismatches)
         for claim in claims:
             evidence_records.append(make_evidence(
                 entity_id="",
@@ -1230,8 +1276,10 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
             "parse_errors": json_ld_parse_errors,
             "type_counts": dict(sorted(structured_type_counts.items())),
             "entity_count": len(deduped_entities),
+            "domain_mismatch_count": len(structured_domain_mismatches),
         },
         "structured_entities": deduped_entities[:60],
+        "structured_domain_mismatches": structured_domain_mismatches[:30],
         "provider_listings": provider_listings[:250],
         "provider_summary": provider_summary,
         "game_cards": game_cards[:250],
@@ -1251,6 +1299,7 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
         "limitations": [
             "Contextual studio links/operator marketing lists are supplier mentions, not proof of a commercial relationship or game-catalogue integration.",
             "JSON-LD and contextual HTML evidence is self-published by the operator and requires review.",
+            "Structured-data URLs on a different domain from the captured page are flagged as review mismatches, not treated as verified operator domains.",
         ],
         "evidence_summary": summarize_evidence(evidence_records),
         "evidence_ledger": evidence_records[:500],

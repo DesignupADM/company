@@ -433,11 +433,30 @@ def _candidate_names(results: Dict[str, Any], entity_resolution: Dict[str, Any])
         seen.add(key)
         names.append(text)
 
+    def add_identifiers(row: Any) -> None:
+        if not isinstance(row, dict):
+            return
+        for key in (
+            "registration_numbers", "registration_number", "identifiers",
+            "company_id", "company_number",
+        ):
+            value = row.get(key)
+            values = value if isinstance(value, list) else [value]
+            for item in values:
+                text = str(item or "").strip()
+                if not text:
+                    continue
+                add(text)
+                for token in re.findall(r"\b\d{8,12}\b", text):
+                    add(token)
+
     primary = entity_resolution.get("primary_entity") if isinstance(entity_resolution.get("primary_entity"), dict) else {}
     add(primary.get("name"))
+    add_identifiers(primary)
     for row in entity_resolution.get("entities") or []:
         if isinstance(row, dict):
             add(row.get("name"))
+            add_identifiers(row)
     for brand in entity_resolution.get("brands") or []:
         add(brand)
     exa = results.get("exa_research") if isinstance(results.get("exa_research"), dict) else {}
@@ -445,7 +464,7 @@ def _candidate_names(results: Dict[str, Any], entity_resolution: Dict[str, Any])
     profile = directions.get("company_profile") if isinstance(directions.get("company_profile"), dict) else {}
     content = profile.get("content") if isinstance(profile.get("content"), dict) else {}
     add(content.get("legal_name"))
-    return names[:15]
+    return names[:25]
 
 
 def build_regulatory_plan(

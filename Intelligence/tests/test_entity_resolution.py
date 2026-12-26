@@ -182,6 +182,64 @@ class EntityResolutionTests(unittest.TestCase):
         self.assertTrue(result["warnings"])
         self.assertTrue(result["evidence_ledger"])
 
+    def test_distinct_official_permits_are_not_collapsed_by_holder(self):
+        results = {
+            "exa_research": {
+                "directions": {
+                    "company_profile": {"content": {"legal_name": "შპს ფულ ჰაუსი"}},
+                    "licenses": {"content": {"licenses": [
+                        {"authority": "Revenue Service Georgia", "jurisdiction": "Georgia", "license_number": "19-10/001", "license_type": "Online casino", "status": "Active", "details": "Held by შპს ფულ ჰაუსი"},
+                        {"authority": "Revenue Service Georgia", "jurisdiction": "Georgia", "license_number": "19-11/001", "license_type": "Online slots", "status": "Active", "details": "Held by შპს ფულ ჰაუსი"},
+                    ]}},
+                }
+            },
+            "regulatory": {"records": [
+                {"source_id": "georgia_revenue_service", "source_name": "Georgia Revenue Service", "jurisdiction": "Georgia", "holder_name": "შპს ფულ ჰაუსი", "license_number": "19-10/001", "license_type": "Online casino", "status": "listed", "source_url": "https://www.rs.ge/GamblingBusiness", "verification_status": "official_register_match"},
+                {"source_id": "georgia_revenue_service", "source_name": "Georgia Revenue Service", "jurisdiction": "Georgia", "holder_name": "შპს ფულ ჰაუსი", "license_number": "19-04/90", "license_type": "Land-based casino", "status": "listed", "source_url": "https://www.rs.ge/GamblingBusiness", "verification_status": "official_register_match"},
+            ]},
+        }
+        result = build_entity_resolution("Crocobet", "crocobet.com", results)
+        numbers = {row["license_number"] for row in result["licenses"]}
+        self.assertIn("19-04/90", numbers)
+        self.assertIn("19-10/001", numbers)
+        self.assertIn("19-11/001", numbers)
+        self.assertEqual(
+            sum(1 for row in result["licenses"] if row["license_number"] == "19-10/001"), 1
+        )
+        self.assertEqual(
+            sum(1 for row in result["licenses"] if row["license_number"] == "19-04/90"), 1
+        )
+
+    def test_structured_domain_mismatch_is_warned_and_ledgered(self):
+        results = {
+            "exa_research": {},
+            "contextual_evidence": {
+                "structured_entities": [{
+                    "name": "Primebet",
+                    "url": "https://primebet.io",
+                    "page_url": "https://primebet.link/en/",
+                    "expected_domain": "primebet.link",
+                    "declared_domain": "primebet.io",
+                    "domain_mismatch": True,
+                    "domain_mismatch_field": "url",
+                }],
+                "structured_domain_mismatches": [{
+                    "name": "Primebet",
+                    "url": "https://primebet.io",
+                    "page_url": "https://primebet.link/en/",
+                    "expected_domain": "primebet.link",
+                    "declared_domain": "primebet.io",
+                    "domain_mismatch_field": "url",
+                }],
+            },
+        }
+        result = build_entity_resolution("Primebet", "primebet.link", results)
+        self.assertIn("structured_data_domain_mismatch", result["warnings"])
+        self.assertTrue(any(
+            row.get("claim_type") == "structured_domain_mismatch"
+            for row in result["evidence_ledger"]
+        ))
+
     def test_extract_legal_entities_ignores_regulators(self):
         entities = extract_legal_entities(
             "Held by Recro Limited; Malta Gaming Authority; Example B.V. (Curaçao)."

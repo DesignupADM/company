@@ -12,6 +12,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any, Dict, List
+from urllib.parse import urlsplit
 
 
 def _strip_tags(text: str) -> str:
@@ -50,6 +51,49 @@ def _extract_meta_content(html: str, name_or_property: str) -> List[Dict[str, st
     return results
 
 
+def _host(value: Any) -> str:
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    try:
+        return (urlsplit(text).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return ""
+
+
+def _domain_matches(declared: str, expected: str) -> bool:
+    declared = str(declared or "").lower().rstrip(".").removeprefix("www.")
+    expected = str(expected or "").lower().rstrip(".").removeprefix("www.")
+    if not declared or not expected:
+        return True
+    return (
+        declared == expected
+        or declared.endswith("." + expected)
+        or expected.endswith("." + declared)
+    )
+
+
+def _iter_json_ld_urls(value: Any) -> List[str]:
+    urls: List[str] = []
+    if isinstance(value, list):
+        for item in value:
+            urls.extend(_iter_json_ld_urls(item))
+    elif isinstance(value, dict):
+        for key in ("url", "sameAs", "logo"):
+            item = value.get(key)
+            if isinstance(item, str) and item.startswith(("http://", "https://")):
+                urls.append(item)
+            elif isinstance(item, list):
+                urls.extend(
+                    str(sub) for sub in item
+                    if isinstance(sub, str) and sub.startswith(("http://", "https://"))
+                )
+        for key in ("@graph", "mainEntity", "publisher", "parentOrganization"):
+            if key in value:
+                urls.extend(_iter_json_ld_urls(value[key]))
+    return urls
+
+
 def analyze(raw_dir: Path) -> Dict[str, Any]:
     """Analyze SEO content from raw HTML captures.
 
@@ -64,7 +108,10 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
         "og_tags": {},
         "twitter_cards": {},
         "json_ld": [],
+        "domain_mismatches": [],
+        "warnings": [],
     }
+    expected_domain = Path(raw_dir).parent.name.lower().rstrip(".")
 
     html_files = sorted(raw_dir.glob("*.html"))
 
@@ -72,6 +119,33 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
         try:
             with open(html_path, "r", encoding="utf-8", errors="ignore") as f:
                 html = f.read()
+
+            def add_mismatch(field: str, raw_value: Any) -> None:
+                declared_host = _host(raw_value)
+                if not declared_host:
+                    return
+                if _domain_matches(declared_host, expected_domain):
+                    return
+                entry = {
+                    "page_file": html_path.name,
+                    "field": field,
+                    "expected_domain": expected_domain,
+                    "declared_domain": declared_host,
+                    "mismatch_type": "seo_domain_mismatch",
+                }
+                if entry not in results["domain_mismatches"]:
+                    results["domain_mismatches"].append(entry)
+
+            for m in re.finditer(
+                r'<link\b[^>]*rel=["\']canonical["\'][^>]*href=["\']([^"\']+)["\'][^>]*>',
+                html, re.I,
+            ):
+                add_mismatch("canonical", m.group(1))
+            for m in re.finditer(
+                r'<meta\b[^>]*property=["\']og:url["\'][^>]*content=["\']([^"\']+)["\'][^>]*>',
+                html, re.I,
+            ):
+                add_mismatch("og:url", m.group(1))
 
             # Page title
             title_m = re.search(r"<title>(.*?)</title>", html, re.I | re.DOTALL)
@@ -117,10 +191,14 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
                 try:
                     ld = json.loads(m.group(1))
                     results["json_ld"].append(ld)
+                    for url in _iter_json_ld_urls(ld):
+                        add_mismatch("json_ld.url", url)
                 except Exception:
                     pass
 
         except Exception as e:
             results.setdefault("_errors", []).append(str(e))
 
+    if results["domain_mismatches"]:
+        results["warnings"] = ["seo_domain_mismatch"]
     return results

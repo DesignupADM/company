@@ -75,6 +75,38 @@ class RegulatoryRoutingTests(unittest.TestCase):
         self.assertIn("jurisdiction_not_queried", plan["status_vocabulary"])
         self.assertEqual(plan["status_vocabulary"], list(STATUS_VOCABULARY))
 
+    def test_candidate_entities_include_registration_identifiers(self):
+        results = {
+            "exa_research": {"directions": {}},
+            "entity_resolution": {
+                "primary_entity": {
+                    "name": "Full House LLC",
+                    "jurisdictions": ["Georgia"],
+                    "registration_numbers": [
+                        "405143303 (Georgian identification/VAT number)"
+                    ],
+                },
+                "entities": [{
+                    "name": "Full House LLC",
+                    "is_primary": True,
+                    "jurisdictions": ["Georgia"],
+                }],
+                "brands": ["Crocobet"],
+                "licenses": [],
+            },
+        }
+        plan = build_regulatory_plan(
+            "crocobet.com", results,
+            entity_resolution=results["entity_resolution"],
+            company_name="Crocobet",
+        )
+        self.assertIn(
+            "405143303 (Georgian identification/VAT number)",
+            plan["candidate_entities"],
+        )
+        self.assertIn("405143303", plan["candidate_entities"])
+        self.assertIn("georgia_revenue_service", plan["selected_source_ids"])
+
     def test_plan_without_claims_marks_all_registers_not_queried(self):
         plan = build_regulatory_plan(
             "example.com",

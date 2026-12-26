@@ -25,6 +25,11 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 from urllib.parse import parse_qsl, urlsplit
 
+from Intelligence.capture_restrictions import (
+    har_header_restriction_signals,
+    restriction_warning_codes,
+)
+
 SCHEMA = "evidence_normalized/1"
 
 _OPAQUE_PATH_SEGMENT_RE = re.compile(r"^[A-Za-z0-9_~+=.-]{32,}$")
@@ -342,7 +347,12 @@ def build_normalized_evidence(
 
         entry_manifest = _manifest_entry(manifest, har_path.name if har_path else stem, stem)
         robots = _is_robots(stem, html)
-        restricted = bool(entry_manifest.get("restricted")) or _is_restricted(html)
+        header_signals = har_header_restriction_signals(har_path)
+        restricted = (
+            bool(entry_manifest.get("restricted"))
+            or _is_restricted(html)
+            or bool(header_signals)
+        )
         if robots:
             content_status = "auxiliary"
         elif restricted:
@@ -395,12 +405,15 @@ def build_normalized_evidence(
             "artifact_refs": artifact_refs,
             "content_status": content_status,
             "restricted": restricted,
+            "restriction_signals": header_signals,
             "auxiliary": robots,
             "observed_at": observed_at,
             "html_title": _document_title(html) if html else "",
             "har_entry_count": len(entries),
-            "warnings": [],
+            "warnings": restriction_warning_codes(header_signals),
         })
+        if header_signals:
+            warnings.update(restriction_warning_codes(header_signals))
         if not robots:
             scopes[scope] += 1
 

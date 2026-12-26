@@ -81,6 +81,8 @@ def build_final_report(
             "og_tags": sc.get("og_tags", {}),
             "twitter_cards": sc.get("twitter_cards", {}),
             "json_ld": sc.get("json_ld", []),
+            "domain_mismatches": sc.get("domain_mismatches", []),
+            "warnings": sc.get("warnings", []),
         }
 
     if "igaming_stack" in analyzer_results:

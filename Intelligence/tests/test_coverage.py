@@ -44,6 +44,40 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(coverage["substantive_page_coverage"], 0.6667)
         self.assertTrue(coverage["collection_success"])
 
+    def test_home_page_only_is_not_full_site_coverage(self):
+        results = {
+            "igaming_stack": {
+                "captures": [{
+                    "capture_id": "network_example.com",
+                    "scope": "home",
+                    "outcome": "review_observations",
+                    "reason": None,
+                    "warnings": [],
+                    "coverage": {"restricted": False, "html_processed": True},
+                }]
+            },
+            "scope_discovery": {
+                "pass_a": {"captured_scopes": ["home"], "discovered_link_scopes": []},
+                "intelligence_gaps": [
+                    {"gap": "catalogue_missing", "scope": "casino"},
+                    {"gap": "sportsbook_unidentified", "scope": "sports"},
+                ],
+                "pass_b": {"targets": [], "unresolved_gaps": []},
+            },
+        }
+        coverage = build_coverage("example.com", self.raw, results)
+        self.assertEqual(coverage["status"], "partial")
+        self.assertEqual(coverage["capture_page_coverage"], 1.0)
+        self.assertLess(coverage["substantive_page_coverage"], 1.0)
+        self.assertTrue(coverage["limited_scope"])
+        self.assertEqual(coverage["complete_scopes"], ["home"])
+        self.assertEqual(
+            coverage["expected_scopes"], ["casino", "home", "sports", "terms"]
+        )
+        self.assertEqual(coverage["missing_scopes"], ["casino", "sports", "terms"])
+        self.assertEqual(coverage["substantive_page_coverage"], 0.25)
+        self.assertTrue(any("Expected operator scopes not yet captured" in note for note in coverage["notes"]))
+
     def test_robots_only_is_not_substantive_coverage(self):
         results = {
             "igaming_stack": {

@@ -748,6 +748,10 @@ def _project_contextual_evidence(contextual: Any) -> Dict[str, Any]:
             "address": entity.get("address") if isinstance(entity.get("address"), (str, dict)) else None,
             "founding_date": _truncate(str(entity.get("founding_date") or ""), 80),
             "page_url": _truncate(str(entity.get("page_url") or ""), 300),
+            "expected_domain": entity.get("expected_domain"),
+            "declared_domain": entity.get("declared_domain"),
+            "domain_mismatch": bool(entity.get("domain_mismatch")),
+            "domain_mismatch_type": entity.get("domain_mismatch_type"),
         })
     game_cards = []
     for card in (contextual.get("game_cards") or [])[:60]:
@@ -795,6 +799,17 @@ def _project_contextual_evidence(contextual: Any) -> Dict[str, Any]:
         "totals": contextual.get("totals", {}),
         "provider_summary": provider_summary,
         "structured_entities": entities,
+        "structured_domain_mismatches": [
+            {
+                "name": _truncate(str(row.get("name") or ""), 200),
+                "url": _truncate(str(row.get("url") or ""), 300),
+                "declared_domain": row.get("declared_domain"),
+                "expected_domain": row.get("expected_domain"),
+                "page_url": _truncate(str(row.get("page_url") or ""), 300),
+            }
+            for row in (contextual.get("structured_domain_mismatches") or [])[:20]
+            if isinstance(row, dict)
+        ],
         "game_cards_summary": contextual.get("game_cards_summary", {}),
         "game_cards": game_cards,
         "provider_filter_summary": contextual.get("provider_filter_summary", {}),
@@ -1242,6 +1257,12 @@ def _project_coverage(coverage: Any) -> Dict[str, Any]:
         "incomplete_captures": coverage.get("incomplete_captures"),
         "robots_files_ignored": coverage.get("robots_files_ignored"),
         "substantive_page_coverage": coverage.get("substantive_page_coverage"),
+        "capture_page_coverage": coverage.get("capture_page_coverage"),
+        "scope_coverage": coverage.get("scope_coverage"),
+        "captured_scopes": coverage.get("captured_scopes", []),
+        "expected_scopes": coverage.get("expected_scopes", []),
+        "missing_scopes": coverage.get("missing_scopes", []),
+        "limited_scope": coverage.get("limited_scope"),
         "collection_success": coverage.get("collection_success"),
         "notes": coverage.get("notes", []),
     }
@@ -1282,6 +1303,17 @@ def build_ai_context(
             "og_site_name": _truncate((seo.get("og_tags") or {}).get("og:site_name", ""), 200),
             "twitter_site": _truncate((seo.get("twitter_cards") or {}).get("twitter:site", ""), 200),
             "json_ld_blocks": len(json_ld),
+            "domain_mismatches": [
+                {
+                    "field": row.get("field"),
+                    "declared_domain": row.get("declared_domain"),
+                    "expected_domain": row.get("expected_domain"),
+                    "mismatch_type": row.get("mismatch_type"),
+                }
+                for row in (seo.get("domain_mismatches") or [])[:10]
+                if isinstance(row, dict)
+            ],
+            "warnings": seo.get("warnings", [])[:10],
         },
         "technology_stack": {
             "detected_technologies": tech.get("detected_technologies", []),

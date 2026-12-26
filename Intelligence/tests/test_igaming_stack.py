@@ -370,6 +370,71 @@ class IgamingStackAnalyzerTests(unittest.TestCase):
         self.assertEqual(capture["findings"], [])
         self.assertIn("restricted_capture_skipped", result["warnings"])
 
+    def test_blocked_response_header_restricts_capture(self):
+        har = {
+            "log": {
+                "entries": [{
+                    "request": {"method": "GET", "url": "https://primebet.link/en/"},
+                    "response": {
+                        "status": 200,
+                        "headers": [{
+                            "name": "x-mb-geo",
+                            "value": (
+                                "country=GB hard=false blocked=true timeGated=true "
+                                "tz=Europe/London officeHours=false popup=false"
+                            ),
+                        }],
+                        "content": {"mimeType": "text/html"},
+                    },
+                }]
+            }
+        }
+        (self.raw / "network_example.com.har").write_text(
+            json.dumps(har), encoding="utf-8"
+        )
+        (self.raw / "network_example.com.html").write_text(
+            "<html><head><title>Example</title></head><body>"
+            "<script>_smartico.init('x')</script></body></html>",
+            encoding="utf-8",
+        )
+        result = igaming_stack_analyze(self.raw)
+        capture = result["captures"][0]
+        self.assertEqual(capture["outcome"], "incomplete")
+        self.assertEqual(capture["reason"], "access_restricted")
+        self.assertTrue(capture["coverage"]["restricted"])
+        self.assertEqual(capture["findings"], [])
+        self.assertIn("geo_blocked_response_header", capture["warnings"])
+        self.assertEqual(capture["restriction_signals"][0]["country"], "GB")
+        self.assertTrue(capture["restriction_signals"][0]["blocked"])
+        self.assertEqual(result["coverage"]["restricted_captures"], 1)
+
+    def test_single_entry_byte_repr_blocked_header_is_detected(self):
+        entry = {
+            "request": {"method": "GET", "url": "https://primebet.link/en/"},
+            "response": {
+                "status": 200,
+                "headers": [{
+                    "name": "x-mb-geo",
+                    "value": (
+                        "[b'country=GB hard=false blocked=true timeGated=true "
+                        "tz=Europe/London officeHours=false popup=false']"
+                    ),
+                }],
+                "content": {"mimeType": "text/html"},
+            },
+        }
+        (self.raw / "example.com_abcd1234.har").write_text(
+            json.dumps(entry), encoding="utf-8"
+        )
+        (self.raw / "example.com_abcd1234.html").write_text(
+            "<html><head><title>Example</title></head></html>",
+            encoding="utf-8",
+        )
+        result = igaming_stack_analyze(self.raw)
+        capture = result["captures"][0]
+        self.assertEqual(capture["reason"], "access_restricted")
+        self.assertIn("geo_blocked_response_header", capture["warnings"])
+
     def test_manifest_restricted_flag_skips_classification(self):
         self._install_fixture()
         (self.raw / "capture_manifest.json").write_text(

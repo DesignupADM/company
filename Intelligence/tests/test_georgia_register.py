@@ -887,6 +887,38 @@ class GeorgiaAdapterTests(unittest.TestCase):
         promo_only = self._collect(["შპს როიალ ბათუმი"])
         self.assertEqual(promo_only["status"], "no_match")
 
+    def test_adapter_matches_registration_id_and_georgian_alias(self):
+        rows = [
+            _row(
+                "405143303", "შპს ფულ ჰაუსი", CASINO_CLASS, "19-04/90",
+                "22-12-2023", "21-12-2028", "ქ. წყალტუბო",
+            ),
+            _row(
+                "405143303", "შპს ფულ ჰაუსი", ONLINE_CASINO_CLASS, "19-10/001",
+                "19-06-2024", "21-12-2028", "ქ. თბილისი",
+            ),
+        ]
+        by_id = GeorgiaAdapter().collect(
+            "crocobet.com",
+            ["Full House LLC", "405143303 (Georgian identification/VAT number)"],
+            html=_page_html(), rows=rows,
+        )
+        self.assertEqual(by_id["status"], "completed")
+        self.assertEqual(by_id["record_count"], 2)
+        for record in by_id["records"]:
+            self.assertEqual(record["metadata"]["company_id"], "405143303")
+            self.assertEqual(record["metadata"]["matched_by"], "company_id")
+        by_alias = GeorgiaAdapter().collect(
+            "crocobet.com",
+            ["Full House LLC (Georgian: შპს \"ფულ ჰაუსი\"), trading under the Crocobet trademark"],
+            html=_page_html(), rows=rows,
+        )
+        self.assertEqual(by_alias["status"], "completed")
+        self.assertEqual(by_alias["record_count"], 2)
+        self.assertEqual(
+            by_alias["records"][0]["metadata"]["matched_by"], "company_name"
+        )
+
     def test_adapter_handles_unavailable_and_parse_failures(self):
         with mock.patch(
             "Intelligence.regulatory.georgia_register.fetch_georgia_payload",

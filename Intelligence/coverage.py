@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 SCHEMA = "coverage/1"
+_BASELINE_OPERATOR_SCOPES = {"home", "casino", "sports", "terms"}
 
 
 def _is_robots(capture_id: str) -> bool:
@@ -98,7 +99,62 @@ def build_coverage(
     else:
         status = "incomplete"
 
-    coverage_ratio = round(len(completed) / substantive_total, 4) if substantive_total else 0.0
+    capture_ratio = round(len(completed) / substantive_total, 4) if substantive_total else 0.0
+
+    # Page-capture completeness is not site coverage: a home-page-only capture
+    # must not be reported as 100% substantive coverage.  Scope discovery states
+    # which site sections remain uncollected; use those explicit gaps plus a
+    # conservative operator baseline when only the home page was captured.
+    scope_plan = results.get("scope_discovery") if isinstance(results.get("scope_discovery"), dict) else {}
+    pass_a = scope_plan.get("pass_a") if isinstance(scope_plan.get("pass_a"), dict) else {}
+    pass_b = scope_plan.get("pass_b") if isinstance(scope_plan.get("pass_b"), dict) else {}
+    captured_scope_rows = sorted({
+        str(row.get("scope") or "other")
+        for row in substantive
+    })
+    complete_scopes = sorted({
+        str(row.get("scope") or "other")
+        for row in completed
+        if row.get("scope") not in {None, "", "other"}
+    })
+    expected_scopes = set(complete_scopes)
+    for value in pass_a.get("captured_scopes") or []:
+        if isinstance(value, str) and value and value != "other":
+            expected_scopes.add(value)
+    for value in pass_a.get("discovered_link_scopes") or []:
+        if isinstance(value, str) and value and value != "other":
+            expected_scopes.add(value)
+    for row in (scope_plan.get("intelligence_gaps") or []):
+        if isinstance(row, dict):
+            value = str(row.get("scope") or "")
+            if value and value != "other":
+                expected_scopes.add(value)
+    for row in (pass_b.get("targets") or []):
+        if isinstance(row, dict):
+            value = str(row.get("scope") or "")
+            if value and value != "other":
+                expected_scopes.add(value)
+    if set(complete_scopes) <= {"home"}:
+        expected_scopes.update(_BASELINE_OPERATOR_SCOPES)
+    missing_scopes = sorted(expected_scopes - set(complete_scopes))
+    scope_coverage = (
+        round(len(set(complete_scopes) & expected_scopes) / len(expected_scopes), 4)
+        if expected_scopes else capture_ratio
+    )
+    effective_ratio = round(min(capture_ratio, scope_coverage), 4)
+    if missing_scopes and status == "complete":
+        status = "partial"
+
+    notes = [
+        "robots.txt captures are auxiliary files and are excluded from substantive operator page coverage.",
+        "A restricted/challenge or incomplete capture is not counted as completed coverage.",
+        "Partial captures completed with warnings such as large_inline_omitted are flagged separately.",
+        "Substantive page coverage combines completed captures with discovered scope coverage; a home-page-only capture is not 100% site coverage.",
+    ]
+    if missing_scopes:
+        notes.append(
+            "Expected operator scopes not yet captured: " + ", ".join(missing_scopes) + "."
+        )
     return {
         "schema": SCHEMA,
         "domain": domain,
@@ -110,12 +166,15 @@ def build_coverage(
         "incomplete_captures": len(incomplete_rows),
         "robots_files_ignored": len(robots_captures),
         "robots_captures_ignored": sorted(robots_captures),
-        "substantive_page_coverage": coverage_ratio,
+        "substantive_page_coverage": effective_ratio,
+        "capture_page_coverage": capture_ratio,
+        "scope_coverage": scope_coverage,
+        "captured_scopes": captured_scope_rows,
+        "complete_scopes": complete_scopes,
+        "expected_scopes": sorted(expected_scopes),
+        "missing_scopes": missing_scopes,
+        "limited_scope": bool(missing_scopes),
         "collection_success": len(completed) > 0,
         "captures": substantive,
-        "notes": [
-            "robots.txt captures are auxiliary files and are excluded from substantive operator page coverage.",
-            "A restricted/challenge or incomplete capture is not counted as completed coverage.",
-            "Partial captures completed with warnings such as large_inline_omitted are flagged separately.",
-        ],
+        "notes": notes,
     }

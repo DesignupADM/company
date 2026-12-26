@@ -2619,6 +2619,35 @@ def _georgia_names_match(
     return False
 
 
+_GEORGIA_ID_RE = re.compile(r"(?<!\d)(\d{9,11})(?!\d)")
+
+
+def _georgia_candidate_names(company_names: Sequence[str]) -> List[str]:
+    """Expand legal names with identifiers and explicitly quoted aliases."""
+    names: List[str] = []
+    for raw in company_names:
+        text = str(raw or "").strip()
+        if not text:
+            continue
+        names.append(text)
+        for inner in re.findall(r"[\"«“]([^\"»”]+)[\"»”]", text):
+            names.append(inner.strip())
+        alias = re.search(
+            r"(?:georgian|ქართული)\s*:\s*([^,;)]+)", text, re.I
+        )
+        if alias:
+            names.append(alias.group(1).strip().strip('"«»“”'))
+    return [name for name in names if name]
+
+
+def _georgia_candidate_ids(company_names: Sequence[str]) -> set:
+    ids = set()
+    for raw in company_names:
+        for token in _GEORGIA_ID_RE.findall(str(raw or "")):
+            ids.add(token)
+    return ids
+
+
 class GeorgiaAdapter:
     source_id = "georgia_revenue_service"
     source_name = "Revenue Service of Georgia (Gambling Business Permits Registry)"
@@ -2694,10 +2723,8 @@ class GeorgiaAdapter:
                     reason=str(exc),
                 )
             warnings.extend(index.get("warnings") or [])
-            target_ids = {
-                str(name).strip() for name in company_names
-                if str(name).strip().isdigit()
-            }
+            target_ids = _georgia_candidate_ids(company_names)
+            match_names = _georgia_candidate_names(company_names)
             records: List[Dict[str, Any]] = []
             for operator in index.get("operators") or []:
                 company_id = str(operator.get("company_id") or "")
@@ -2709,8 +2736,8 @@ class GeorgiaAdapter:
                     *(operator.get("operator_name_variants") or []),
                 ]
                 name_match = _georgia_names_match(
-                    candidate_names, company_names
-                ) or names_match(candidate_names, company_names)
+                    candidate_names, match_names
+                ) or names_match(candidate_names, match_names)
                 if not (id_match or name_match):
                     continue
                 matched_by = "company_id" if id_match else "company_name"
