@@ -29,23 +29,80 @@ class _FakeResponse:
 
 
 class _FakeQuery:
-    def __init__(self, execute_fn):
-        self._execute = execute_fn
+    def __init__(self, client, table_name, operation="select", payload=None, on_conflict=None):
+        self.client = client
+        self.table_name = table_name
+        self.operation = operation
+        self.payload = payload
+        self.on_conflict = on_conflict
+        self.filters = []
+        self._desc = False
+        self._limit = None
 
     def select(self, *_args, **_kwargs):
+        self.operation = "select"
         return self
 
-    def eq(self, *_args, **_kwargs):
+    def eq(self, field, value):
+        self.filters.append((field, value))
         return self
 
-    def limit(self, *_args, **_kwargs):
+    def order(self, field, desc=False):
+        self._order_field = field
+        self._desc = desc
         return self
 
-    def order(self, *_args, **_kwargs):
+    def limit(self, value):
+        self._limit = value
+        return self
+
+    def range(self, start, end):
+        self._range = (start, end)
         return self
 
     def execute(self):
-        return _FakeResponse(self._execute())
+        rows = self.client.tables.setdefault(self.table_name, [])
+        if self.operation == "upsert":
+            payloads = self.payload if isinstance(self.payload, list) else [self.payload]
+            result = [
+                self.client._upsert_row(self.table_name, payload, self.on_conflict)
+                for payload in payloads
+            ]
+            return _FakeResponse(result)
+        if self.operation == "insert":
+            payloads = self.payload if isinstance(self.payload, list) else [self.payload]
+            result = []
+            for payload in payloads:
+                row = dict(payload)
+                row.setdefault("id", str(uuid.uuid4()))
+                rows.append(row)
+                result.append(dict(row))
+            return _FakeResponse(result)
+        if self.operation == "update":
+            result = []
+            for row in rows:
+                if all(row.get(key) == value for key, value in self.filters):
+                    row.update(self.payload)
+                    result.append(dict(row))
+            return _FakeResponse(result)
+        if self.operation == "delete":
+            kept = []
+            removed = []
+            for row in rows:
+                if all(row.get(key) == value for key, value in self.filters):
+                    removed.append(dict(row))
+                else:
+                    kept.append(row)
+            self.client.tables[self.table_name] = kept
+            return _FakeResponse(removed)
+        selected = [
+            dict(row)
+            for row in rows
+            if all(row.get(key) == value for key, value in self.filters)
+        ]
+        if self._limit is not None:
+            selected = selected[: self._limit]
+        return _FakeResponse(selected)
 
 
 class _FakeTable:
@@ -54,10 +111,19 @@ class _FakeTable:
         self.name = name
 
     def upsert(self, payload, on_conflict=None):
-        return _FakeQuery(lambda: self.client._upsert(self.name, payload, on_conflict))
+        return _FakeQuery(self.client, self.name, "upsert", payload, on_conflict)
+
+    def insert(self, payload):
+        return _FakeQuery(self.client, self.name, "insert", payload)
+
+    def update(self, payload):
+        return _FakeQuery(self.client, self.name, "update", payload)
+
+    def delete(self):
+        return _FakeQuery(self.client, self.name, "delete")
 
     def select(self, *_args, **_kwargs):
-        return _FakeQuery(lambda: list(self.client.tables[self.name]))
+        return _FakeQuery(self.client, self.name, "select")
 
 
 class _FakeClient:
@@ -65,10 +131,11 @@ class _FakeClient:
         self.tables = {"companies": [], "company_reports": []}
 
     def table(self, name):
+        self.tables.setdefault(name, [])
         return _FakeTable(self, name)
 
-    def _upsert(self, table_name, payload, on_conflict):
-        rows = self.tables[table_name]
+    def _upsert_row(self, table_name, payload, on_conflict):
+        rows = self.tables.setdefault(table_name, [])
         key_fields = [field.strip() for field in (on_conflict or "").split(",") if field.strip()]
         existing = None
         for row in rows:
@@ -77,11 +144,11 @@ class _FakeClient:
                 break
         if existing is not None:
             existing.update(payload)
-            return [dict(existing)]
+            return dict(existing)
         row = dict(payload)
         row.setdefault("id", str(uuid.uuid4()))
         rows.append(row)
-        return [dict(row)]
+        return dict(row)
 
 
 def _sample_report():

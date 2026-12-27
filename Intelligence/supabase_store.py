@@ -348,6 +348,7 @@ def save_report_to_supabase(
     source_path: Optional[Path] = None,
     client: Any = None,
     generated_at_fallback: Optional[datetime] = None,
+    normalize: bool = True,
 ) -> Dict[str, Any]:
     """Upsert a final report and its company summary into Supabase.
 
@@ -437,6 +438,31 @@ def save_report_to_supabase(
                 raise
         report_rows = _response_data(report_response)
         report_id = report_rows[0].get("id") if report_rows else None
+        normalized_result = None
+        if normalize and report_id:
+            try:
+                from Intelligence.normalized_store import sync_normalized_report
+
+                normalized_result = sync_normalized_report(
+                    client,
+                    report,
+                    str(company_id),
+                    str(report_id),
+                    domain=domain,
+                    company_name=company_name,
+                )
+                if normalized_result.get("status") != "synced":
+                    logger.warning(
+                        "Normalized tables for %s reported status=%s",
+                        domain,
+                        normalized_result.get("status"),
+                    )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Normalized table sync failed for %s (%s)", domain, type(exc).__name__)
+                normalized_result = {
+                    "status": "error",
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
         return {
             "status": "saved",
             "domain": domain,
@@ -444,6 +470,7 @@ def save_report_to_supabase(
             "report_id": report_id,
             "generated_at": report_row["generated_at"],
             "report_sha256": report_row["report_sha256"],
+            "normalized": normalized_result,
         }
     except Exception as exc:  # noqa: BLE001 - persist failure must not break local pipeline
         logger.warning("Supabase save failed for %s (%s)", domain, type(exc).__name__)

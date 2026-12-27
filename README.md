@@ -302,6 +302,23 @@ PYTHONPATH=. python -m Intelligence.supabase_store \
 `storage.supabase` in `final_report.json` and never fails the local pipeline.
 See `Intelligence/SUPABASE.md` for the table layout and security notes.
 
+### Normalized web-app tables
+
+In addition to the audit snapshot in `company_reports.report`, every saved
+report is normalized into typed Supabase tables for web-app tables and filters:
+`company_technologies`, `company_providers`, `company_licenses`,
+`company_entities`, `company_people`, `company_games`,
+`company_research_claims`, `company_web_infrastructure` and related tables.
+Use `v_company_overview` for a flat company overview row. Existing reports can
+be backfilled with:
+
+```bash
+PYTHONPATH=. python -m Intelligence.normalized_store --backfill
+```
+
+See `Intelligence/DATABASE_SCHEMA.md` for table definitions and example
+queries.
+
 ### Bunny Storage (S3) uploads
 
 Generated artifacts can also be uploaded to a Bunny Storage zone with S3

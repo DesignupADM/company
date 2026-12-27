@@ -83,7 +83,9 @@ PYTHONPATH=. python -m Intelligence.supabase_store \
 
 Schema migration `supabase/migrations/0002_remote_storage_metadata.sql` adds
 the S3 metadata columns; `supabase/schema.sql` also includes them for new
-projects.
+projects. Migration `0003_normalized_company_schema.sql` adds the normalized
+web-app tables and `v_company_overview`; see `Intelligence/DATABASE_SCHEMA.md`.
+New reports are normalized automatically after each Supabase save.
 
 ## Security note
 
