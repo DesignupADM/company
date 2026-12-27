@@ -457,6 +457,12 @@ def _candidate_names(results: Dict[str, Any], entity_resolution: Dict[str, Any])
         if isinstance(row, dict):
             add(row.get("name"))
             add_identifiers(row)
+    for company_id in entity_resolution.get("terms_company_ids") or []:
+        add(company_id)
+    contextual = results.get("contextual_evidence") if isinstance(results.get("contextual_evidence"), dict) else {}
+    terms = contextual.get("terms_findings") if isinstance(contextual.get("terms_findings"), dict) else {}
+    for company_id in terms.get("company_ids") or []:
+        add(company_id)
     for brand in entity_resolution.get("brands") or []:
         add(brand)
     exa = results.get("exa_research") if isinstance(results.get("exa_research"), dict) else {}
@@ -506,6 +512,23 @@ def build_regulatory_plan(
         if claim.get("authority"):
             add_jurisdiction(claim.get("authority"))
 
+    contextual = results.get("contextual_evidence") if isinstance(results.get("contextual_evidence"), dict) else {}
+    terms = contextual.get("terms_findings") if isinstance(contextual.get("terms_findings"), dict) else {}
+    terms_text = " ".join(
+        str(item or "")
+        for key in ("legal_entity_mentions", "latin_legal_entity_mentions")
+        for item in (terms.get(key) or [])
+    )
+    if re.search(r"\b(?:united kingdom|uk|great britain)\b", terms_text, re.I):
+        add_jurisdiction("United Kingdom")
+    for country in (
+        "Malta", "Gibraltar", "Finland", "Sweden", "Spain", "Germany",
+        "France", "Belgium", "Romania", "Georgia", "Colombia", "Philippines",
+        "Ukraine", "Estonia", "Canada", "Isle of Man", "Ontario",
+    ):
+        if re.search(rf"\b{re.escape(country)}\b", terms_text, re.I):
+            add_jurisdiction(country)
+
     selected_ids: List[str] = []
     reasons: Dict[str, List[str]] = {}
 
@@ -517,6 +540,30 @@ def build_regulatory_plan(
             reasons[source_id] = []
         if reason not in reasons[source_id]:
             reasons[source_id].append(reason)
+
+    domain_text = str(domain or "").strip().lower()
+    if domain_text.endswith((".uk", ".co.uk")):
+        select("ukgc", "domain_country:United Kingdom")
+    terms_company_ids = list(entity.get("terms_company_ids") or []) or list(
+        terms.get("company_ids") or []
+    )
+    if terms_company_ids:
+        names_text = " ".join(str(item or "") for item in names).casefold()
+        malta_like = [
+            str(item) for item in terms_company_ids
+            if re.match(r"^[Cc]\d{3,}$", str(item or "").strip())
+        ]
+        if malta_like or "malta" in terms_text.casefold() or "malta" in names_text:
+            for company_id in malta_like[:5] or ["terms_page_company"]:
+                select("mga", f"terms_company_id:{company_id}")
+        # Any terms-page legal entities should be resolvable by their inferred
+        # jurisdictions/authorities; entity jurisdictions are added above.
+        for item in terms_company_ids:
+            text = str(item or "").strip()
+            if re.match(r"^[A-Za-z]{0,3}\d{4,}[A-Za-z0-9-]*$", text):
+                # Company numbers for other registers are passed as candidate names
+                # for adapters that match identifiers or names.
+                continue
 
     for claim in claimed:
         source_id = (

@@ -862,7 +862,7 @@ if __name__ == "__main__":
         save_to_supabase=not args.no_supabase,
         upload_to_bunny=not args.no_bunny,
         ephemeral_workspace=not args.local_data and not args.raw_dir,
-        hydrate_from_bunny=not args.no_scrapy and not args.no_hydrate,
+        hydrate_from_bunny=not args.no_hydrate,
         cleanup_local=not args.keep_local,
     )
 

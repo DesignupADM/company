@@ -513,7 +513,14 @@ def build_exa_research_plan(
     commercial_multiplier = COMMERCIAL_MULTIPLIERS[priority_label]
 
     warnings, conflict_texts = _warnings_and_conflicts(merged_evidence)
-    previous_states = _previous_direction_states(merged_evidence, existing_exa_raw)
+    # Only treat a direction as cached/fresh when the actual raw Exa artifact
+    # is present in the current workspace. Historical derived claims in
+    # Supabase cannot satisfy the analyzer if the raw queries are missing.
+    previous_states = (
+        _previous_direction_states(merged_evidence, existing_exa_raw)
+        if isinstance(existing_exa_raw, dict)
+        else {}
+    )
     budget_state = _resolve_budget(budget, config)
     entities = _collect_known_entities(merged_evidence, known_entities)
 

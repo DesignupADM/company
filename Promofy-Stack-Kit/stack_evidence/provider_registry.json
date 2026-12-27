@@ -2518,6 +2518,7 @@
         "device_fingerprinting"
       ],
       "rule_ids": [
+        "seon_df_host",
         "seon_resolver"
       ],
       "source_urls": [

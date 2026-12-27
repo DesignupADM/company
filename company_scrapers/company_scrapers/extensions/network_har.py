@@ -15,6 +15,7 @@ import logging
 import os
 import re
 import threading
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from scrapy import signals
@@ -108,8 +109,10 @@ class NetworkHarExtension:
         key = normalize_domain(host)
         capture_key = self._capture_key(key, url, request)
 
-        # Browserless fallback already captured full network HAR via CDP.
-        if request is not None and request.meta.get("browserless_fallback"):
+        # Browserless/Pydoll fallbacks already captured full network HAR via CDP.
+        if request is not None and (
+            request.meta.get("browserless_fallback") or request.meta.get("pydoll_fallback")
+        ):
             with self._lock:
                 self._started_domains.add(key)
                 self._started_captures.add(capture_key)
@@ -143,6 +146,86 @@ class NetworkHarExtension:
 
         self._start_capture(url, host, key, capture_key, request=request)
 
+    @staticmethod
+    def _html_looks_challenged(html_path: str = None) -> bool:
+        if not html_path:
+            return False
+        try:
+            html = Path(html_path).read_text(encoding="utf-8", errors="ignore").lower()
+        except OSError:
+            return False
+        title_match = re.search(r"<title[^>]*>(.*?)</title>", html, re.I | re.S)
+        title = " ".join(title_match.group(1).split()) if title_match else ""
+        markers = (
+            "just a moment",
+            "attention required",
+            "sorry, you have been blocked",
+            "verify you are human",
+        )
+        return any(marker in title for marker in markers) or any(
+            marker in html for marker in markers[1:]
+        )
+
+    def _settings_list(self, key: str):
+        try:
+            return [p for p in (self.crawler.settings.getlist(key) or []) if p]
+        except AttributeError:
+            return [p for p in (self.crawler.settings.get(key, []) or []) if p]
+
+    def _pydoll_capture(self, host: str, url: str, har_path: str, html_path: str, session=None):
+        """Retry a challenged full-network capture using Pydoll's HAR recorder."""
+        if not self.crawler.settings.getbool("PYDOLL_FALLBACK_ENABLED", default=True):
+            return None
+        try:
+            from company_scrapers.pydoll_fallback import pydoll_fetch
+        except Exception:
+            return None
+        residential = self._settings_list("WEBSHARE_RESIDENTIAL_PROXIES")
+        shared = self._settings_list("WEBSHARE_STICKY_PROXIES")
+        candidates = []
+        if session and session.get("proxy"):
+            candidates.append(session["proxy"])
+        for proxy in residential + shared:
+            if proxy and proxy not in candidates:
+                candidates.append(proxy)
+        healthy = [
+            p for p in candidates
+            if not self.session_manager.is_proxy_blocked(p)
+        ]
+        ordered = healthy or candidates
+        try:
+            max_proxies = int(self.crawler.settings.get("PYDOLL_MAX_PROXIES", 3))
+        except (TypeError, ValueError):
+            max_proxies = 3
+        try:
+            timeout = int(self.crawler.settings.get("PYDOLL_TIMEOUT_SECONDS", 60))
+            wait = float(self.crawler.settings.get("PYDOLL_WAIT_SECONDS", 2.0))
+        except (TypeError, ValueError):
+            timeout, wait = 60, 2.0
+        for proxy in ordered[: max(1, max_proxies)]:
+            try:
+                result = pydoll_fetch(
+                    url,
+                    proxy=proxy,
+                    timeout_seconds=timeout,
+                    wait_seconds=wait,
+                    har_path=har_path,
+                    html_path=html_path,
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "Pydoll network HAR capture failed for %s (%s)",
+                    host, type(exc).__name__,
+                )
+                continue
+            if result.get("blocked"):
+                if result.get("block_reason") == "cloudflare_block":
+                    self.session_manager.mark_proxy_blocked(proxy)
+                continue
+            if result.get("network_har"):
+                return result
+        return None
+
     def _start_capture(self, url: str, host: str, key: str, capture_key: str, request=None):
         try:
             session = self.session_manager.get_valid(host)
@@ -168,6 +251,24 @@ class NetworkHarExtension:
                         wait_ms=self.wait_ms,
                         scroll=self.scroll,
                     )
+                if self._html_looks_challenged(result.get("html_path") or html_path):
+                    logger.warning(
+                        "Playwright network HAR for %s hit a Cloudflare challenge; retrying with Pydoll",
+                        host,
+                    )
+                    pydoll_result = self._pydoll_capture(
+                        host, url, har_path, html_path, session=session
+                    )
+                    if pydoll_result:
+                        self.stats.inc_value("network_har/pydoll_captured")
+                        logger.info(
+                            "Pydoll network HAR captured for %s: %d requests -> %s",
+                            host,
+                            (pydoll_result.get("network_har") or {}).get("entries", 0),
+                            har_path,
+                        )
+                        return
+                    self.stats.inc_value("network_har/pydoll_failed")
                 logger.info(
                     "Full network HAR captured for %s (%s): %d requests -> %s (summary: %s)",
                     host,

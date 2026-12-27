@@ -164,6 +164,19 @@ def build_coverage(
         if row.get("scope") not in {None, "", "other"}
     }
     complete_scope_set = set(complete_scopes)
+    contextual = results.get("contextual_evidence") if isinstance(results.get("contextual_evidence"), dict) else {}
+    terms_findings = contextual.get("terms_findings") if isinstance(contextual.get("terms_findings"), dict) else {}
+    terms_checks = terms_findings.get("checks") if isinstance(terms_findings.get("checks"), dict) else {}
+    terms_pages_checked = int(terms_findings.get("pages_checked") or 0)
+    terms_evidence_found = terms_pages_checked > 0 and bool(
+        terms_checks.get("has_company_id")
+        or terms_checks.get("has_legal_entity_mention")
+        or terms_checks.get("has_permit_reference")
+    )
+    if terms_evidence_found:
+        complete_scope_set.add("terms")
+        captured_scope_set.add("terms")
+        complete_scopes = sorted(complete_scope_set)
     partially_captured_scopes = sorted(
         (expected_scopes & captured_scope_set) - complete_scope_set
     )
@@ -210,6 +223,11 @@ def build_coverage(
         notes.append(
             "Expected operator scopes not yet captured: " + ", ".join(missing_scopes) + "."
         )
+    if terms_evidence_found:
+        notes.append(
+            f"Terms/legal findings were extracted from {terms_pages_checked} captured page(s); "
+            "terms scope is treated as covered by those findings."
+        )
     if partially_captured_scopes:
         notes.append(
             "Partly captured scopes: " + ", ".join(partially_captured_scopes) + "."
@@ -250,7 +268,10 @@ def build_coverage(
         "missing_scopes": missing_scopes,
         "missing_priority_pages": [
             row["category"] for row in page_plan.get("priorities") or []
-            if isinstance(row, dict) and row.get("category") and row.get("status") == "not_found"
+            if isinstance(row, dict)
+            and row.get("category")
+            and row.get("status") == "not_found"
+            and not (terms_evidence_found and str(row.get("scope") or "") == "terms")
         ],
         "limited_scope": bool(missing_scopes or partially_captured_scopes),
         "collection_success": len(completed) > 0,

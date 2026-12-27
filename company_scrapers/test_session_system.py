@@ -51,6 +51,41 @@ class SessionManagerTests(unittest.TestCase):
         self.assertEqual(p1, "http://only:8080")
         self.assertEqual(p1, p2)
 
+    def test_new_domains_distribute_across_available_proxies(self):
+        sm = SessionManager(store_dir=self.tmp)
+        proxies = [
+            "http://u:p@1.1.1.1:8080",
+            "http://u:p@2.2.2.2:8080",
+            "http://u:p@3.3.3.3:8080",
+        ]
+        assigned = {
+            domain: sm.get_sticky_proxy(domain, available_proxies=proxies)
+            for domain in ("a.test", "b.test", "c.test")
+        }
+        self.assertEqual(set(assigned.values()), set(proxies))
+        self.assertEqual(
+            sm.get_sticky_proxy("a.test", available_proxies=proxies),
+            assigned["a.test"],
+        )
+        rotated = sm.rotate_proxy("a.test", available_proxies=proxies)
+        self.assertNotEqual(rotated, assigned["a.test"])
+        self.assertIn(rotated, proxies)
+
+    def test_blocked_proxy_is_skipped_until_cooldown_expires(self):
+        sm = SessionManager(store_dir=self.tmp)
+        proxies = [
+            "http://u:p@1.1.1.1:8080",
+            "http://u:p@2.2.2.2:8080",
+            "http://u:p@3.3.3.3:8080",
+        ]
+        first = sm.get_sticky_proxy("one.test", available_proxies=proxies)
+        sm.mark_proxy_blocked(first, cooldown_seconds=3600)
+        self.assertTrue(sm.is_proxy_blocked(first))
+        for domain in ("two.test", "three.test", "four.test"):
+            self.assertNotEqual(sm.get_sticky_proxy(domain, available_proxies=proxies), first)
+        sm.mark_proxy_blocked(first, cooldown_seconds=0)
+        self.assertFalse(sm.is_proxy_blocked(first))
+
     def test_circuit_breaker_pause(self):
         sm = SessionManager(store_dir=self.tmp)
         for _ in range(5):
@@ -104,6 +139,7 @@ class MiddlewareTests(unittest.TestCase):
         self.mw = CloudflareSessionMiddleware(
             stats=self.stats, session_manager=self.sm,
             max_cf_retries=1, pause_threshold=2, pause_seconds=60,
+            pydoll_enabled=False,
         )
 
     def tearDown(self):
@@ -113,6 +149,138 @@ class MiddlewareTests(unittest.TestCase):
         req = Request("https://brand-new.test/")
         self.assertIsNone(self.mw.process_request(req))
         self.assertEqual(req.meta.get("proxy"), "http://u:p@1.2.3.4:8080")
+
+    def test_cloudflare_block_page_rotates_proxy_and_retries(self):
+        proxies = ["http://u:p@1.1.1.1:8080", "http://u:p@2.2.2.2:8080"]
+        self.sm._available_proxies = proxies
+        self.sm.set_settings_ref(SimpleNamespace(
+            getlist=lambda key, default=None: proxies if key == "WEBSHARE_STICKY_PROXIES" else (default or []),
+            get=lambda key, default=None: default,
+        ))
+        mw = CloudflareSessionMiddleware(
+            stats=self.stats, session_manager=self.sm,
+            max_cf_retries=1, max_block_retries=2, pause_threshold=2, pause_seconds=60,
+        )
+        mw._available_proxies = proxies
+        req = Request("https://blocked.test/")
+        mw.process_request(req)
+        first_proxy = req.meta.get("proxy")
+        self.assertEqual(first_proxy, mw.session_manager.get_sticky_proxy("blocked.test"))
+        block = HtmlResponse(
+            "https://blocked.test/",
+            status=403,
+            body=(
+                b"<html><head><title>Attention Required! | Cloudflare</title></head>"
+                b"<body>Sorry, you have been blocked. Cloudflare Ray ID: abc</body></html>"
+            ),
+        )
+        retry = mw.process_response(req, block)
+        self.assertIsInstance(retry, Request)
+        self.assertEqual(retry.meta.get("cf_block_proxy_retries"), 1)
+        self.assertTrue(self.stats.inc_value.called)
+        mw.process_request(retry)
+        self.assertNotEqual(retry.meta.get("proxy"), first_proxy)
+
+    def test_country_matched_proxy_pool_is_used_for_host(self):
+        self.mw._available_proxies = ["http://u:p@8.8.8.8:8080"]
+        self.mw._country_proxies = {"GB": ["http://u:p@9.9.9.9:8080"]}
+        self.mw._domain_country_map = {"bet365.com": "GB"}
+        gb_req = Request("https://www.bet365.com/")
+        self.mw.process_request(gb_req)
+        self.assertEqual(gb_req.meta.get("proxy"), "http://u:p@9.9.9.9:8080")
+        other_req = Request("https://example.com/")
+        self.mw.process_request(other_req)
+        self.assertEqual(other_req.meta.get("proxy"), "http://u:p@8.8.8.8:8080")
+        uk_tld_req = Request("https://www.unibet.co.uk/")
+        self.mw.process_request(uk_tld_req)
+        self.assertEqual(uk_tld_req.meta.get("proxy"), "http://u:p@9.9.9.9:8080")
+
+    def test_cloudflare_block_uses_shared_then_residential_then_browserless(self):
+        shared = ["http://u:p@1.1.1.1:8080", "http://u:p@2.2.2.2:8080"]
+        residential = ["http://u:p@9.9.9.1:8080", "http://u:p@9.9.9.2:8080"]
+        self.sm._available_proxies = shared
+        self.sm.set_settings_ref(SimpleNamespace(
+            getlist=lambda key, default=None: shared if key == "WEBSHARE_STICKY_PROXIES" else (default or []),
+            get=lambda key, default=None: default,
+        ))
+        mw = CloudflareSessionMiddleware(
+            stats=self.stats, session_manager=self.sm,
+            max_cf_retries=1, max_block_retries=1, pause_threshold=2, pause_seconds=60,
+            pydoll_enabled=False,
+        )
+        mw._available_proxies = shared
+        mw._residential_proxies = residential
+        block = HtmlResponse(
+            "https://blocked.test/", status=403,
+            body=b"<title>Attention Required! | Cloudflare</title> Sorry, you have been blocked",
+        )
+        req = Request("https://blocked.test/")
+        mw.process_request(req)
+        self.assertIn(req.meta.get("proxy"), shared)
+        retry1 = mw.process_response(req, block)
+        self.assertEqual(retry1.meta.get("proxy_tier"), "shared")
+        self.assertEqual(retry1.meta.get("cf_block_proxy_retries"), 1)
+        mw.process_request(retry1)
+        self.assertIn(retry1.meta.get("proxy"), shared)
+        retry2 = mw.process_response(retry1, block)
+        self.assertEqual(retry2.meta.get("proxy_tier"), "residential")
+        self.assertEqual(retry2.meta.get("cf_block_proxy_retries"), 1)
+        mw.process_request(retry2)
+        self.assertIn(retry2.meta.get("proxy"), residential)
+        retry3 = mw.process_response(retry2, block)
+        self.assertEqual(retry3.meta.get("proxy_tier"), "residential")
+        self.assertEqual(retry3.meta.get("residential_proxy_retries"), 1)
+        mw.process_request(retry3)
+        self.assertIn(retry3.meta.get("proxy"), residential)
+        mw._browserless_fallback = Mock(return_value=None)
+        final = mw.process_response(retry3, block)
+        self.assertIs(final, block)
+        mw._browserless_fallback.assert_called_once()
+        args, kwargs = mw._browserless_fallback.call_args
+        self.assertEqual(args[1], "blocked.test")
+        self.assertNotIn("proxy", kwargs)
+
+    def test_pydoll_fallback_runs_after_browserless_failure(self):
+        self.mw._available_proxies = ["http://u:p@1.1.1.1:8080"]
+        self.mw.pydoll_enabled = True
+        self.mw.pydoll_max_proxies = 1
+        self.mw._browserless_fallback = Mock(return_value=None)
+        self.mw._pydoll_fallback = Mock(return_value="pydoll-response")
+        block = HtmlResponse(
+            "https://blocked.test/", status=403,
+            body=b"<title>Attention Required! | Cloudflare</title> Sorry, you have been blocked",
+        )
+        req = Request("https://blocked.test/")
+        result = self.mw.process_response(req, block)
+        self.assertEqual(result, "pydoll-response")
+        self.mw._browserless_fallback.assert_called_once()
+        self.mw._pydoll_fallback.assert_called_once()
+        self.assertEqual(self.mw._pydoll_fallback.call_args.args[1], "blocked.test")
+
+    def test_pydoll_fetch_success_marks_domain_and_returns_html(self):
+        from company_scrapers import middlewares as mw_mod
+        self.mw._available_proxies = ["http://u:p@1.1.1.1:8080"]
+        self.mw.pydoll_enabled = True
+        self.mw.pydoll_max_proxies = 1
+        self.mw.network_har_enabled = True
+        self.mw.network_har_dir = self.tmp
+        req = Request("https://pydoll.test/")
+        with patch.object(mw_mod, "pydoll_fetch", return_value={
+            "html": "<html><title>Real Page</title><body>ok</body></html>",
+            "title": "Real Page", "url": "https://pydoll.test/",
+            "blocked": False, "proxy_used": True, "elapsed_seconds": 1.2,
+            "network_har": {"har_path": "x.har", "entries": 7},
+        }) as mock_fetch:
+            response = self.mw._pydoll_fallback(req, "pydoll.test")
+        self.assertIsNotNone(response)
+        self.assertEqual(response.status, 200)
+        self.assertIn(b"Real Page", response.body)
+        self.assertIn("pydoll.test", self.mw._pydoll_domains)
+        self.assertEqual(req.meta.get("network_har"), {"har_path": "x.har", "entries": 7})
+        mock_fetch.assert_called_once()
+        kwargs = mock_fetch.call_args.kwargs
+        self.assertTrue(kwargs["har_path"].endswith("network_pydoll.test.har"))
+        self.assertTrue(kwargs["html_path"].endswith("network_pydoll.test.html"))
 
     def test_age_gate_raises_ignore_request(self):
         resp = HtmlResponse(

@@ -44,6 +44,37 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(coverage["substantive_page_coverage"], 0.6667)
         self.assertTrue(coverage["collection_success"])
 
+    def test_terms_findings_cover_terms_scope_without_capture(self):
+        results = {
+            "igaming_stack": {
+                "captures": [
+                    {"capture_id": "network_casumo.com", "scope": "home",
+                     "outcome": "review_observations", "reason": None, "warnings": [],
+                     "coverage": {"restricted": False, "html_processed": True}},
+                    {"capture_id": "casumo.com__fi_bonus-terms_1", "scope": "promotions",
+                     "outcome": "review_observations", "reason": None, "warnings": [],
+                     "coverage": {"restricted": False, "html_processed": True}},
+                ]
+            },
+            "contextual_evidence": {
+                "terms_findings": {
+                    "pages_checked": 2,
+                    "company_ids": ["C77858"],
+                    "checks": {
+                        "has_company_id": True,
+                        "has_legal_entity_mention": True,
+                        "has_permit_reference": False,
+                    },
+                }
+            },
+            "scope_discovery": {"pass_a": {}, "pass_b": {}, "intelligence_gaps": []},
+            "page_discovery": {"priorities": []},
+        }
+        coverage = build_coverage("casumo.com", self.raw, results)
+        self.assertNotIn("terms", coverage["missing_scopes"])
+        self.assertIn("terms", coverage["complete_scopes"])
+        self.assertTrue(any("Terms/legal findings" in note for note in coverage["notes"]))
+
     def test_home_page_only_is_not_full_site_coverage(self):
         results = {
             "igaming_stack": {

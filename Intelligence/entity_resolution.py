@@ -168,6 +168,95 @@ def extract_legal_entities(text: Any) -> List[str]:
     return found
 
 
+_TERMS_JURISDICTION_HINTS = (
+    ("united kingdom", "United Kingdom"),
+    ("great britain", "United Kingdom"),
+    ("uk", "United Kingdom"),
+    ("malta", "Malta"),
+    ("gibraltar", "Gibraltar"),
+    ("finland", "Finland"),
+    ("sweden", "Sweden"),
+    ("spain", "Spain"),
+    ("germany", "Germany"),
+    ("france", "France"),
+    ("italy", "Italy"),
+    ("denmark", "Denmark"),
+    ("ireland", "Ireland"),
+    ("netherlands", "Netherlands"),
+    ("belgium", "Belgium"),
+    ("romania", "Romania"),
+    ("georgia", "Georgia"),
+    ("colombia", "Colombia"),
+    ("philippines", "Philippines"),
+    ("ukraine", "Ukraine"),
+    ("estonia", "Estonia"),
+    ("canada", "Canada"),
+    ("united states", "United States"),
+    ("curacao", "Curaçao"),
+    ("curaçao", "Curaçao"),
+    ("comoros", "Comoros"),
+    ("anjouan", "Anjouan"),
+    ("isle of man", "Isle of Man"),
+    ("ontario", "Ontario"),
+)
+_TERMS_BOILERPLATE_RE = re.compile(
+    r"^(?:fairness\s+statement|oikeudenmukaisuuslausuma|"
+    r"gibraltar\s+gambling\s+commissioner|gambling\s+commissioner|"
+    r"responsible\s+gambling|terms?\s+and\s+conditions)\b[.:,-]?\s*",
+    re.IGNORECASE,
+)
+
+
+def _terms_entity_hints(contextual: Dict[str, Any]) -> Dict[str, Any]:
+    terms = contextual.get("terms_findings") if isinstance(contextual, dict) else None
+    if not isinstance(terms, dict):
+        return {"entities": [], "company_ids": []}
+    mentions = []
+    for key in ("legal_entity_mentions", "latin_legal_entity_mentions"):
+        mentions.extend(str(item) for item in (terms.get(key) or []) if item)
+    entities_by_key: Dict[str, Dict[str, Any]] = {}
+    country_names = sorted({name for _, name in _TERMS_JURISDICTION_HINTS}, key=len, reverse=True)
+    for mention in mentions:
+        low = mention.casefold()
+        jurisdictions = sorted({
+            country for phrase, country in _TERMS_JURISDICTION_HINTS
+            if re.search(rf"\b{re.escape(phrase)}\b", low)
+        })
+        cleaned = mention.strip()
+        # "... Commissioner. Jocularis Limited" -> prefer segment containing suffix.
+        if "." in cleaned:
+            tail = cleaned.rsplit(".", 1)[-1].strip()
+            if extract_legal_entities(tail):
+                cleaned = tail
+        for _ in range(4):
+            updated = _TERMS_BOILERPLATE_RE.sub("", cleaned).strip(" ,;:-.")
+            for country in country_names:
+                updated = re.sub(
+                    rf"^{re.escape(country)}\b[\s.,:;-]*", "", updated, flags=re.IGNORECASE
+                ).strip(" ,;:-.")
+            if updated == cleaned:
+                break
+            cleaned = updated
+        names = extract_legal_entities(cleaned) or ([cleaned] if cleaned else [])
+        for name in names:
+            key = _entity_key(name)
+            if not key:
+                continue
+            entry = entities_by_key.setdefault(key, {"name": name, "jurisdictions": set()})
+            entry["jurisdictions"].update(jurisdictions)
+    return {
+        "entities": [
+            {"name": entry["name"], "jurisdictions": sorted(entry["jurisdictions"])}
+            for entry in entities_by_key.values()
+        ],
+        "company_ids": sorted({
+            str(item).strip()
+            for item in (terms.get("company_ids") or [])
+            if str(item or "").strip()
+        }),
+    }
+
+
 def _primary_entity_name(exa_content: Dict[str, Any], fallback: str) -> str:
     legal = str(exa_content.get("legal_name") or "")
     if legal:
@@ -584,6 +673,8 @@ def build_entity_resolution(
 
     regulatory = results.get("regulatory") if isinstance(results.get("regulatory"), dict) else {}
     official_rows = regulatory.get("records") if isinstance(regulatory.get("records"), list) else []
+    contextual = results.get("contextual_evidence") if isinstance(results.get("contextual_evidence"), dict) else {}
+    terms_hints = _terms_entity_hints(contextual)
 
     warnings: List[str] = []
     evidence_records: List[Dict[str, Any]] = []
@@ -751,6 +842,7 @@ def build_entity_resolution(
                 "source_url": source_url,
                 "source_confidence": source_conf,
                 "roles": set(),
+                "jurisdictions": set(),
             }
             entity_names.append(cleaned)
         elif _norm_name(cleaned) != _norm_name(entity_meta[key]["name"]):
@@ -776,6 +868,23 @@ def build_entity_resolution(
             add_entity(entity_name, field_name, source_url, source_conf)
     for entity_name, field_name, source_url, source_conf in extra_entity_candidates:
         add_entity(entity_name, field_name, source_url, source_conf)
+    for hint in terms_hints.get("entities") or []:
+        hint_name = hint.get("name")
+        if not hint_name:
+            continue
+        add_entity(
+            hint_name,
+            "contextual_evidence.terms_findings",
+            f"https://{domain}/" if domain else "",
+            "medium",
+        )
+        meta = entity_meta.get(_entity_key(hint_name))
+        if meta is not None:
+            meta.setdefault("jurisdictions", set()).update(hint.get("jurisdictions") or [])
+            meta["source_type"] = "operator_website"
+            meta["evidence_state"] = "operator_disclosure"
+            meta["matching_rule"] = "terms_legal_entity_mention"
+            meta["review_required"] = True
 
 
     # Fallback if Exa produced no legal name/entity at all.
@@ -838,7 +947,7 @@ def build_entity_resolution(
             "is_primary": is_primary,
             "role": role,
             "relationship_to_website_operator": relationship,
-            "jurisdictions": [],
+            "jurisdictions": sorted(meta.get("jurisdictions") or []),
             "registration_numbers": [],
             "source_fields": meta["source_fields"],
             "source_url": meta.get("source_url") or "",
@@ -853,22 +962,28 @@ def build_entity_resolution(
             claim_type="legal_entity",
             claim_value=name,
             source_url=meta.get("source_url") or "",
-            source_type="official_regulatory_register" if official_entity else (
-                "operator_website" if disclosed else "third_party_research"
+            source_type=meta.get("source_type") or (
+                "official_regulatory_register" if official_entity else (
+                    "operator_website" if disclosed else "third_party_research"
+                )
             ),
             observed_at=observed,
             market_scope="global",
-            evidence_state="operator_disclosure" if disclosed else "regulatory_verification" if official_entity else (
-                "cited_external_claim" if meta.get("source_url") else "uncited_external_claim"
+            evidence_state=meta.get("evidence_state") or (
+                "operator_disclosure" if disclosed else "regulatory_verification" if official_entity else (
+                    "cited_external_claim" if meta.get("source_url") else "uncited_external_claim"
+                )
             ),
             verification_status="official_register_match" if official_entity else "unverified",
-            matching_rule="regulatory_domain_holder" if official_entity else (
-                "json_ld_legal_name" if disclosed else "exa_legal_entity_extraction"
+            matching_rule=meta.get("matching_rule") or (
+                "regulatory_domain_holder" if official_entity else (
+                    "json_ld_legal_name" if disclosed else "exa_legal_entity_extraction"
+                )
             ),
             confidence=source_conf,
             source_confidence=source_conf,
             entity_match_confidence=entity_match,
-            review_required=not is_primary or ambiguous or disclosed,
+            review_required=not is_primary or ambiguous or disclosed or bool(meta.get("review_required")),
         ))
 
     for market in markets:
@@ -1622,7 +1737,6 @@ def build_entity_resolution(
             review_required=True,
         ))
 
-    contextual = results.get("contextual_evidence") if isinstance(results.get("contextual_evidence"), dict) else {}
     structured_mismatches = (
         contextual.get("structured_domain_mismatches")
         if isinstance(contextual.get("structured_domain_mismatches"), list)
@@ -1846,6 +1960,7 @@ def build_entity_resolution(
             "excluded_count": len(excluded_rounds),
         },
         "excluded_research_claims": excluded_claims[:50],
+        "terms_company_ids": terms_hints.get("company_ids") or [],
         "evidence_summary": summarize_evidence(evidence_records),
         "evidence_ledger": ledger,
         "warnings": sorted(set(warnings)),

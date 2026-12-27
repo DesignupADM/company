@@ -126,7 +126,7 @@ Written to `data/<domain>/analysis/`:
 ```json
 {
   "schema": "igaming_stack/1",
-  "registry": {"version": "2353b66747424bae", "rule_count": 308, "provider_count": 159},
+  "registry": {"version": "f6229f6fd2cd7dbb", "rule_count": 309, "provider_count": 159},
   "layers": {"L1_documented_integration_matching": {"ai_calls": 0}},
   "findings": [
     {

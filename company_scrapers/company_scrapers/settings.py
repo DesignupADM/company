@@ -179,6 +179,8 @@ DOWNLOADER_MIDDLEWARES = {
 # Maximum automatic retries when a Cloudflare challenge is encountered.
 # After this many retries, the request is left failed (spider can handle).
 CF_MAX_RETRIES = 1
+BLOCK_PROXY_MAX_RETRIES = int(os.environ.get("BLOCK_PROXY_MAX_RETRIES", "8"))
+PROXY_BLOCK_COOLDOWN_SECONDS = int(os.environ.get("PROXY_BLOCK_COOLDOWN_SECONDS", "1800"))
 
 # Optional out-of-band session refresh hook, called as hook(domain) in a
 # background thread when a challenge invalidates a session. It should either
@@ -233,9 +235,17 @@ def _read_proxy_cache(path: Path, url: str) -> list[str]:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return []
-    if not isinstance(data, dict) or data.get("url_hash") != _url_hash(url):
+    if not isinstance(data, dict):
         return []
-    proxies = data.get("proxies")
+    target_hash = _url_hash(url)
+    proxies = None
+    entries = data.get("entries")
+    if isinstance(entries, dict) and target_hash in entries:
+        entry = entries.get(target_hash)
+        if isinstance(entry, dict):
+            proxies = entry.get("proxies")
+    elif data.get("url_hash") == target_hash:
+        proxies = data.get("proxies")
     if isinstance(proxies, list) and proxies and all(
         isinstance(proxy, str) and proxy for proxy in proxies
     ):
@@ -245,10 +255,21 @@ def _read_proxy_cache(path: Path, url: str) -> list[str]:
 
 def _write_proxy_cache(path: Path, url: str, proxies: list[str]) -> None:
     try:
-        path.write_text(
-            json.dumps({"url_hash": _url_hash(url), "saved_at": time.time(), "proxies": proxies}),
-            encoding="utf-8",
-        )
+        entries: dict = {}
+        try:
+            existing = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(existing, dict):
+                if isinstance(existing.get("entries"), dict):
+                    entries.update(existing["entries"])
+                elif existing.get("url_hash") and isinstance(existing.get("proxies"), list):
+                    entries[existing["url_hash"]] = {
+                        "saved_at": existing.get("saved_at"),
+                        "proxies": existing["proxies"],
+                    }
+        except (OSError, json.JSONDecodeError):
+            pass
+        entries[_url_hash(url)] = {"saved_at": time.time(), "proxies": proxies}
+        path.write_text(json.dumps({"entries": entries}), encoding="utf-8")
         os.chmod(path, 0o600)
     except OSError:
         pass
@@ -294,8 +315,36 @@ WEBSHARE_PROXY_LIST_URL = os.environ.get("WEBSHARE_PROXY_LIST_URL", "").strip()
 WEBSHARE_PROXY_COUNTRY_CODES = os.environ.get(
     "WEBSHARE_PROXY_COUNTRY_CODES", ""
 ).strip()
+WEBSHARE_PROXY_COUNTRIES = [
+    code.strip().upper()
+    for code in re.split(r"[,\s]+", os.environ.get("WEBSHARE_PROXY_COUNTRIES", ""))
+    if re.fullmatch(r"[A-Za-z]{2}", code.strip())
+]
 WEBSHARE_PROXY_COUNTRY_USED = ""
 WEBSHARE_PROXY_CACHE = _PROJECT_ROOT / ".webshare_proxies.json"
+
+
+def _parse_domain_country_map(value: str) -> dict[str, str]:
+    mapping: dict[str, str] = {}
+    for token in re.split(r"[,\s]+", str(value or "").strip()):
+        if ":" not in token:
+            continue
+        domain, country = token.split(":", 1)
+        domain = domain.strip().lower().strip(".")
+        country = country.strip().upper()
+        if domain and re.fullmatch(r"[A-Z]{2}", country):
+            mapping[domain] = country
+    return mapping
+
+
+WEBSHARE_DOMAIN_COUNTRY_MAP = _parse_domain_country_map(
+    os.environ.get("WEBSHARE_DOMAIN_COUNTRY_MAP", "")
+)
+WEBSHARE_COUNTRY_PROXIES: dict[str, list[str]] = {}
+WEBSHARE_RESIDENTIAL_PROXY_LIST_URL = os.environ.get(
+    "WEBSHARE_RESIDENTIAL_PROXY_LIST_URL", ""
+).strip()
+WEBSHARE_RESIDENTIAL_PROXIES: list[str] = []
 
 if not WEBSHARE_STICKY_PROXIES and WEBSHARE_PROXY_LIST_URL:
     _requested_url = _webshare_url_for_countries(
@@ -337,6 +386,42 @@ if not WEBSHARE_STICKY_PROXIES and WEBSHARE_PROXY_LIST_URL:
             "Webshare proxy list response contained no proxies"
         )
 
+if WEBSHARE_PROXY_LIST_URL and WEBSHARE_PROXY_COUNTRIES:
+    for _country in WEBSHARE_PROXY_COUNTRIES:
+        _country_url = _webshare_url_for_countries(WEBSHARE_PROXY_LIST_URL, _country)
+        if _country_url == WEBSHARE_PROXY_LIST_URL:
+            continue
+        _country_proxies = _read_proxy_cache(WEBSHARE_PROXY_CACHE, _country_url)
+        if not _country_proxies:
+            _country_proxies = _fetch_webshare_proxies(_country_url)
+            if _country_proxies:
+                _write_proxy_cache(WEBSHARE_PROXY_CACHE, _country_url, _country_proxies)
+        if _country_proxies:
+            WEBSHARE_COUNTRY_PROXIES[_country] = _country_proxies
+        else:
+            logging.getLogger(__name__).warning(
+                "Webshare proxy list returned no proxies for country %s", _country
+            )
+
+if WEBSHARE_RESIDENTIAL_PROXY_LIST_URL:
+    WEBSHARE_RESIDENTIAL_PROXIES = _read_proxy_cache(
+        WEBSHARE_PROXY_CACHE, WEBSHARE_RESIDENTIAL_PROXY_LIST_URL
+    )
+    if not WEBSHARE_RESIDENTIAL_PROXIES:
+        WEBSHARE_RESIDENTIAL_PROXIES = _fetch_webshare_proxies(
+            WEBSHARE_RESIDENTIAL_PROXY_LIST_URL
+        )
+        if WEBSHARE_RESIDENTIAL_PROXIES:
+            _write_proxy_cache(
+                WEBSHARE_PROXY_CACHE,
+                WEBSHARE_RESIDENTIAL_PROXY_LIST_URL,
+                WEBSHARE_RESIDENTIAL_PROXIES,
+            )
+    if not WEBSHARE_RESIDENTIAL_PROXIES:
+        logging.getLogger(__name__).warning(
+            "Webshare residential proxy list response contained no proxies"
+        )
+
 # Optional: automatically download the proxy list from the Webshare API.
 WEB_SHARE_API_PLAN_ID = os.environ.get("WEB_SHARE_API_PLAN_ID", "15287159")
 # WEB_SHARE_API_USERNAME = "direct"
@@ -351,10 +436,21 @@ BROWSERLESS_ENDPOINT = os.environ.get(
     "BROWSERLESS_ENDPOINT", "wss://production-sfo.browserless.io/chromium/bql"
 )
 BROWSERLESS_BROWSER_FALLBACK_ENABLED = bool(BROWSERLESS_TOKEN)
-BROWSERLESS_FETCH_TIMEOUT_MS = 180000
+BROWSERLESS_FETCH_TIMEOUT_MS = int(os.environ.get("BROWSERLESS_FETCH_TIMEOUT_MS", "180000"))
 BROWSERLESS_SOLVE_TYPE = "cloudflare"
-BROWSERLESS_SOLVE_TIMEOUT_MS = 90000
-BROWSERLESS_WAIT_TIMEOUT = 60
+BROWSERLESS_SOLVE_TIMEOUT_MS = int(os.environ.get("BROWSERLESS_SOLVE_TIMEOUT_MS", "90000"))
+BROWSERLESS_WAIT_TIMEOUT = int(os.environ.get("BROWSERLESS_WAIT_TIMEOUT", "60"))
+
+# Pydoll stealth browser fallback (used after Browserless also fails).
+PYDOLL_FALLBACK_ENABLED = os.environ.get("PYDOLL_FALLBACK_ENABLED", "1").strip().lower() not in {
+    "0", "false", "no", "off",
+}
+PYDOLL_TIMEOUT_SECONDS = int(os.environ.get("PYDOLL_TIMEOUT_SECONDS", "60"))
+PYDOLL_WAIT_SECONDS = float(os.environ.get("PYDOLL_WAIT_SECONDS", "2"))
+PYDOLL_MAX_PROXIES = int(os.environ.get("PYDOLL_MAX_PROXIES", "3"))
+PYDOLL_HEADLESS = os.environ.get("PYDOLL_HEADLESS", "0").strip().lower() in {
+    "1", "true", "yes",
+}
 
 # ---------- Fingerprint / Fingerprint consistency ----------
 # These values override session values if set, useful for testing or fixed-identity runs.

@@ -59,7 +59,7 @@ class IgamingStackAnalyzerTests(unittest.TestCase):
         )
         self.assertEqual(result["evidence_state_counts"]["catalogue_pair"], 3)
         self.assertEqual(result["excluded_assets"], {"fast_track": ["asset_not_successful"]})
-        self.assertEqual(result["registry"]["rule_count"], 308)
+        self.assertEqual(result["registry"]["rule_count"], 309)
         self.assertEqual(result["registry"]["provider_count"], 159)
         self.assertEqual(result["history"]["baseline"], True)
         self.assertEqual(result["layers"]["L4_commercial_verification"]["ai_calls"], 0)

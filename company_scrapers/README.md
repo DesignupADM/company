@@ -97,10 +97,13 @@ middleware/extensions unchanged.
   - Applies a sticky proxy even when no session exists (no origin-IP leak),
     keeps the selected proxy sticky per domain, and rotates to the next
     configured proxy on country/geo-block or challenge responses.
-  - Detects Cloudflare challenge pages and country/geo/regulatory restriction
-    pages, invalidates the session, strips stale `cf_clearance`, retries
-    (`CF_MAX_RETRIES`), then pauses the domain
-    (`CF_DOMAIN_PAUSE_THRESHOLD` / `CF_DOMAIN_PAUSE_SECONDS`).
+  - Detects Cloudflare challenge pages, WAF block pages (`Attention Required! |
+    Cloudflare` / `Sorry, you have been blocked`), and country/geo/regulatory
+    restriction pages, invalidates the session, strips stale `cf_clearance`,
+    rotates proxies (up to `BLOCK_PROXY_MAX_RETRIES` for WAF blocks), retries
+    (`CF_MAX_RETRIES`), then falls back to Browserless and pauses repeatedly
+    challenged domains (`CF_DOMAIN_PAUSE_THRESHOLD` /
+    `CF_DOMAIN_PAUSE_SECONDS`).
   - Detects age gates and raises `IgnoreRequest` so the page is skipped cleanly.
   - Optional `CF_REFRESH_HOOK` callable/dotted path is called as `hook(domain)`
     in a background thread to refresh sessions out-of-band.
@@ -180,9 +183,19 @@ the Browserless HAR with a local challenge capture.
 | Setting | Default | Purpose |
 |---------|---------|---------|
 | `WEBSHARE_STICKY_PROXIES` | from env | Sticky proxy URLs |
+| `WEBSHARE_PROXY_COUNTRIES` | unset | Comma-separated ISO country pools to preload (e.g. `US,GB,FR,DE,CA,ES`) |
+| `WEBSHARE_DOMAIN_COUNTRY_MAP` | unset | Domain-to-country routing overrides (e.g. `bet365.com:GB`) |
+| `WEBSHARE_RESIDENTIAL_PROXY_LIST_URL` | unset | Optional Webshare residential proxy list used after shared proxies fail |
+| `PROXY_BLOCK_COOLDOWN_SECONDS` | `1800` | Cooldown for proxies that returned a WAF block |
+| `PYDOLL_FALLBACK_ENABLED` | `1` | Use local Chrome through Pydoll after Browserless fails |
+| `PYDOLL_TIMEOUT_SECONDS` | `60` | Pydoll navigation timeout |
+| `PYDOLL_WAIT_SECONDS` | `2` | Wait after navigation for rendered content |
+| `PYDOLL_MAX_PROXIES` | `3` | Max proxy attempts for one Pydoll fallback |
+| `PYDOLL_HEADLESS` | `0` | Run Pydoll headful under Xvfb by default |
 | `SESSION_DIR` | package `session_store_data/` | Session storage directory |
 | `SESSION_TTL_SECONDS` | `86400` | Session TTL |
 | `CF_MAX_RETRIES` | `1` | Challenge retry limit |
+| `BLOCK_PROXY_MAX_RETRIES` | `8` | Cloudflare WAF block-page proxy rotation limit |
 | `CF_DOMAIN_PAUSE_THRESHOLD` | `5` | Challenges before pause |
 | `CF_DOMAIN_PAUSE_SECONDS` | `900` | Pause duration |
 | `CF_REFRESH_HOOK` | unset | Optional session refresh callable |

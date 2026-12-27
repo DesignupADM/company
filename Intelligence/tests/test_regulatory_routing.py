@@ -191,6 +191,36 @@ class RegulatoryRoutingTests(unittest.TestCase):
             {row["status"] for row in no_match["statuses"]},
         )
 
+    def test_terms_findings_select_ukgc_and_mga_by_company_ids(self):
+        results = {
+            "contextual_evidence": {
+                "terms_findings": {
+                    "pages_checked": 2,
+                    "company_ids": ["C77858"],
+                    "latin_legal_entity_mentions": [
+                        "Fairness Statement United Kingdom Recro Limited",
+                        "Gibraltar Gambling Commissioner. Jocularis Limited",
+                    ],
+                }
+            }
+        }
+        from Intelligence.entity_resolution import build_entity_resolution
+
+        entity = build_entity_resolution("Casumo", "casumo.com", results)
+        plan = build_regulatory_plan(
+            "casumo.com",
+            results,
+            entity_resolution=entity,
+            company_name="Casumo",
+        )
+        self.assertIn("ukgc", plan["selected_source_ids"])
+        self.assertIn("mga", plan["selected_source_ids"])
+        self.assertIn("Recro Limited", plan["candidate_entities"])
+        self.assertIn("C77858", plan["candidate_entities"])
+        mga = next(row for row in plan["inquiries"] if row["source_id"] == "mga")
+        self.assertEqual(mga["status"], "selected")
+        self.assertIn("terms_company_id:C77858", mga["reason"])
+
     def test_enforcement_keyword_requires_verified_official_source(self):
         plan = {"selected_source_ids": ["mga"], "claimed_licences": [], "inquiries": []}
         records = [{

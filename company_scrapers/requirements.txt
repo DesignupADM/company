@@ -62,3 +62,6 @@ supabase==2.34.3
 
 # Bunny Storage S3-compatible uploads
 boto3==1.45.8
+
+# Stealth browser fallback after shared/residential proxies and Browserless
+pydoll-python==3.0.1

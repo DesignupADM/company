@@ -132,6 +132,9 @@ class SessionManager:
         self._failure_counts: Dict[str, int] = {}  # consecutive challenges per domain
         self._recent_proxies: Dict[str, str] = {}  # last-used proxy per domain (for rotation)
         self._domain_proxies: Dict[str, str] = {}  # sticky proxy per domain for this crawl
+        self._proxy_usage: Dict[str, int] = {}  # allocation counts for load-balancing
+        self._proxy_cursor: int = -1
+        self._proxy_blocked_until: Dict[str, float] = {}  # temporary proxy cooldowns
         self._paused_until: Dict[str, float] = {}  # circuit breaker cooldown per domain
         self._refreshing: set = set()  # domains with an in-flight background refresh
         self._settings_ref = None
@@ -354,12 +357,42 @@ class SessionManager:
         """Reset the challenge counter for a domain after successful request."""
         self._failure_counts.pop(domain, None)
 
+    def mark_proxy_blocked(self, proxy: Optional[str], cooldown_seconds: float = 1800) -> None:
+        if not proxy:
+            return
+        try:
+            seconds = max(0.0, float(cooldown_seconds))
+        except (TypeError, ValueError):
+            seconds = 1800.0
+        self._proxy_blocked_until[proxy] = time.time() + seconds
+
+    def is_proxy_blocked(self, proxy: Optional[str], now: Optional[float] = None) -> bool:
+        if not proxy:
+            return False
+        current = time.time() if now is None else now
+        until = self._proxy_blocked_until.get(proxy, 0.0)
+        if until <= current:
+            if proxy in self._proxy_blocked_until:
+                self._proxy_blocked_until.pop(proxy, None)
+            return False
+        return True
+
+    def current_proxy(self, domain: str) -> Optional[str]:
+        session = self.get_valid(domain)
+        if session and session.get("proxy"):
+            return session["proxy"]
+        return self._domain_proxies.get(domain) or self._recent_proxies.get(domain)
+
+    def _healthy_proxies(self, proxies: List[str]) -> List[str]:
+        healthy = [p for p in proxies if p and not self.is_proxy_blocked(p)]
+        return healthy or [p for p in proxies if p]
+
     def get_sticky_proxy(self, domain: str, available_proxies: List[str] = None) -> Optional[str]:
         """Allocate or verify a sticky proxy for *domain*.
 
         - If a proxy is already assigned and valid (session exists), return it.
         - Otherwise pick from available proxies (explicit list or configured
-          settings list), avoiding the most recently used one when possible.
+          settings list), balancing across healthy proxies.
         - If no proxy is available, return None.
         """
         session = self.get_valid(domain)
@@ -368,14 +401,31 @@ class SessionManager:
             self._domain_proxies[domain] = session["proxy"]
             return session["proxy"]
 
-        proxies = available_proxies if available_proxies is not None else self._available_proxies
+        configured = available_proxies if available_proxies is not None else self._available_proxies
+        if not configured:
+            return None
+        proxies = self._healthy_proxies(list(configured))
         if not proxies:
             return None
 
         current = self._domain_proxies.get(domain)
         if current in proxies:
             return current
-        proxy = proxies[0]
+        if len(proxies) == 1:
+            proxy = proxies[0]
+        else:
+            # Balance new domains across the proxy pool while staying sticky
+            # for the domain. Ties rotate from the previous cursor so all
+            # proxies are used as needed instead of always picking proxies[0].
+            start = (self._proxy_cursor + 1) % len(proxies)
+            ordered_indices = [(start + offset) % len(proxies) for offset in range(len(proxies))]
+            proxy_index = min(
+                ordered_indices,
+                key=lambda idx: (self._proxy_usage.get(proxies[idx], 0), ordered_indices.index(idx)),
+            )
+            self._proxy_cursor = proxy_index
+            proxy = proxies[proxy_index]
+        self._proxy_usage[proxy] = self._proxy_usage.get(proxy, 0) + 1
         self._domain_proxies[domain] = proxy
         self._recent_proxies[domain] = proxy
         return proxy
@@ -385,14 +435,37 @@ class SessionManager:
     ) -> Optional[str]:
         """Advance to the next configured proxy for *domain* after a block."""
         source = available_proxies if available_proxies is not None else self._available_proxies
-        proxies = [p for p in (source or []) if p]
-        if not proxies:
+        raw_proxies = [p for p in (source or []) if p]
+        if not raw_proxies:
             return None
+        proxies = self._healthy_proxies(raw_proxies)
         current = self._domain_proxies.get(domain) or self._recent_proxies.get(domain)
         if current in proxies and len(proxies) > 1:
             proxy = proxies[(proxies.index(current) + 1) % len(proxies)]
+        elif current in raw_proxies and len(raw_proxies) > 1 and len(proxies) > 1:
+            # Current proxy was blocked/removed from healthy list; advance from
+            # its position in the original pool.
+            start_index = raw_proxies.index(current)
+            for offset in range(1, len(raw_proxies) + 1):
+                candidate = raw_proxies[(start_index + offset) % len(raw_proxies)]
+                if candidate in proxies:
+                    proxy = candidate
+                    break
+            else:
+                proxy = proxies[0]
+        elif len(proxies) > 1:
+            # No prior proxy for this domain: start from the next balanced slot.
+            start = (self._proxy_cursor + 1) % len(proxies)
+            ordered_indices = [(start + offset) % len(proxies) for offset in range(len(proxies))]
+            proxy_index = min(
+                ordered_indices,
+                key=lambda idx: (self._proxy_usage.get(proxies[idx], 0), ordered_indices.index(idx)),
+            )
+            self._proxy_cursor = proxy_index
+            proxy = proxies[proxy_index]
         else:
             proxy = proxies[0]
+        self._proxy_usage[proxy] = self._proxy_usage.get(proxy, 0) + 1
         self._domain_proxies[domain] = proxy
         self._recent_proxies[domain] = proxy
         return proxy

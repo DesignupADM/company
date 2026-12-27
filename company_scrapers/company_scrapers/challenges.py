@@ -42,6 +42,38 @@ def is_geo_block_response(response) -> bool:
     )
 
 
+def is_cloudflare_block_response(response) -> bool:
+    """Detect Cloudflare WAF block pages (not interactive challenges).
+
+    Example: HTTP 403 with title ``Attention Required! | Cloudflare`` and body
+    ``Sorry, you have been blocked``. These usually mean the current proxy IP
+    is blocked, so the scraper should rotate proxies / fall back.
+    """
+    if response is None:
+        return False
+    status = getattr(response, "status", None)
+    body = getattr(response, "body", b"") or b""
+    if isinstance(body, str):
+        body = body.encode("utf-8", errors="ignore")
+    body_lower = body.lower()
+    if not body_lower:
+        return False
+    if b"sorry, you have been blocked" in body_lower:
+        return True
+    if b"error 1020" in body_lower or b"error code: 1020" in body_lower:
+        return True
+    if b"you are unable to access" in body_lower and b"cloudflare" in body_lower:
+        return True
+    if (
+        status in {403, 429}
+        and b"attention required" in body_lower
+        and b"cloudflare" in body_lower
+        and b"cloudflare ray id" in body_lower
+    ):
+        return True
+    return False
+
+
 def is_challenge_response(response) -> bool:
     """Detect if a response is a Cloudflare challenge page.
 
@@ -75,6 +107,8 @@ def is_challenge_response(response) -> bool:
     # Origin/geo-block pages are access restrictions just like challenges;
     # route them through the same retry/fallback flow.
     if is_geo_block_response(response):
+        return True
+    if is_cloudflare_block_response(response):
         return True
 
     # Check for "just a moment" with challenge platform

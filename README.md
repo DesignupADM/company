@@ -135,7 +135,7 @@ first, cache-aware selective research). See `Intelligence/PIPELINE.md` and
 `Intelligence/ROADMAP_IMPLEMENTATION.md`.
 
 **Current iGaming registry:** `Promofy-Stack-Kit/stack_evidence/rules.json`
-with **308 rules / 159 providers** (hash `2353b66747424bae`; includes 2 generic storefront JSON catalogue extractor rules). See
+with **309 rules / 159 providers** (hash `f6229f6fd2cd7dbb`; includes 2 generic storefront JSON catalogue extractor rules). See
 `Intelligence/IGAMING_ANALYSIS.md` and `Promofy-Stack-Kit/` for evidence
 semantics.
 
@@ -204,7 +204,7 @@ company_scrapers/
   README.md
 
 Promofy-Stack-Kit/
-  stack_evidence/rules.json            # canonical 308-rule registry
+  stack_evidence/rules.json            # canonical 309-rule registry
   stack_evidence/provider_registry.json # canonical provider aliases/roles
   stack_evidence/game_registry.json    # reusable game title/artwork aliases
   stack_evidence/provider_code_mappings.json # operator-scoped integration codes

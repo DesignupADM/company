@@ -367,6 +367,34 @@ class EntityResolutionTests(unittest.TestCase):
         self.assertEqual(unrelated[0]["holder_entity_id"], "")
         self.assertIn("official_license_holder_unmatched", result["warnings"])
 
+    def test_terms_findings_add_candidate_entities_and_jurisdictions(self):
+        results = {
+            "contextual_evidence": {
+                "terms_findings": {
+                    "pages_checked": 2,
+                    "company_ids": ["C77858"],
+                    "legal_entity_mentions": [],
+                    "latin_legal_entity_mentions": [
+                        "Fairness Statement United Kingdom Recro Limited",
+                        "Gibraltar Gambling Commissioner. Jocularis Limited",
+                        "Oikeudenmukaisuuslausuma Finland Jocularis Ltd",
+                        "Recro Limited",
+                    ],
+                }
+            }
+        }
+        result = build_entity_resolution("Casumo", "casumo.com", results)
+        by_name = {row["name"]: row for row in result["entities"]}
+        self.assertIn("Recro Limited", by_name)
+        self.assertEqual(by_name["Recro Limited"]["jurisdictions"], ["United Kingdom"])
+        self.assertEqual(by_name["Jocularis Limited"]["jurisdictions"], ["Gibraltar"])
+        self.assertEqual(by_name["Jocularis Ltd"]["jurisdictions"], ["Finland"])
+        self.assertEqual(result["terms_company_ids"], ["C77858"])
+        self.assertIn(
+            "contextual_evidence.terms_findings",
+            by_name["Recro Limited"]["source_fields"],
+        )
+
     def test_extract_legal_entities_ignores_regulators(self):
         entities = extract_legal_entities(
             "Held by Recro Limited; Malta Gaming Authority; Example B.V. (Curaçao)."

@@ -1796,6 +1796,21 @@
     "limit": "SEON device-fingerprinting resolver host; fraud/device-intelligence reference only, not proof of enforcement."
   },
   {
+    "id": "seon_df_host",
+    "provider": "SEON",
+    "role": "device_fingerprinting",
+    "kind": "path",
+    "host_suffix": "seondf.com",
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "pattern": "(?i)^/.*$",
+    "sample": "https://cdn.seondf.com/",
+    "source": "https://seon.io/",
+    "limit": "SEON device-fingerprinting/CDN host; fraud/device-intelligence reference only, not proof of enforcement."
+  },
+  {
     "id": "veriff_cdn",
     "provider": "Veriff",
     "role": "identity_kyc",
