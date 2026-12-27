@@ -6,6 +6,31 @@ This document describes the external research direction implemented in
 alongside website captures, DNS/TLS metadata and the iGaming stack evidence
 engine: source-grounded public research about the company itself.
 
+## Adaptive research planner (EXA-1)
+
+Before collection, `Intelligence/exa_planner.py` builds a deterministic
+`raw/research_plan_exa_<domain>.json` plan from existing evidence, historical
+Exa results (local or Supabase latest report), conflicts, freshness windows,
+commercial priority and per-company budget. Only the selected directions are
+requested; unselected existing raw directions are preserved.
+
+Configuration:
+
+```bash
+EXA_RESEARCH_MODE=adaptive             # adaptive (default) | legacy_four_directions
+EXA_MAX_REQUESTS_PER_COMPANY=6
+EXA_MAX_COST_PER_COMPANY=              # optional cap in dollars
+EXA_ESTIMATED_COST_PER_REQUEST=0.015
+EXA_PLANNER_USE_SUPABASE_HISTORY=1     # use latest Supabase report as history
+```
+
+The raw Exa artifact includes a bounded `research_plan` summary and the plan
+file is written under `raw/` for audit/S3 upload. Selected directions carry
+priority, L0–L3 tier, reason code, freshness metadata and score; skipped
+directions record explicit reasons (`fresh_evidence`,
+`existing_evidence_sufficient`, `no_deterministic_supplier_gap`, `budget_cap`,
+etc.). `legacy_four_directions` preserves the original four-request behavior.
+
 ## Research directions
 
 Each company run issues four focused Exa Deep Search requests (bounded

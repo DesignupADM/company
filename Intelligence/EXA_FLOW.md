@@ -10,7 +10,12 @@ which models are involved, and how results flow into the database.
 Company name + domain
         │
         ▼
-Stage 2c — Exa Deep Search (4 baseline directions)
+Stage 2c — Adaptive Exa Research Planner
+        │  existing local/Supabase evidence + history + conflicts
+        │  freshness windows + commercial priority + budget
+        │  writes raw/research_plan_exa_<domain>.json
+        ▼
+Selected Exa directions only
         │  POST https://api.exa.ai/search
         │  x-api-key: EXA_API_KEY
         │  type = "deep" (default)

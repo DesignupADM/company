@@ -31,7 +31,7 @@ import time
 import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -702,8 +702,16 @@ def collect_exa_research(
     num_results: Optional[int] = None,
     timeout: Optional[int] = None,
     include_supplier_relationships: bool = False,
+    plan: Optional[Dict[str, Any]] = None,
+    directions: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
     """Collect Exa external company research and write the raw artifact.
+
+    ``plan`` may be an adaptive plan from ``Intelligence.exa_planner``; only
+    its selected directions are requested and previously collected unselected
+    directions are preserved in the raw artifact. Passing ``directions``
+    explicitly overrides planning. Direct calls without either preserve the
+    legacy all-four-directions behavior.
 
     The function isolates per-direction failures and always writes
     ``raw/exa_<domain>.json`` with explicit status/reason metadata. It never
@@ -749,9 +757,100 @@ def collect_exa_research(
 
     path = raw_dir / f"exa_{_safe_filename(host)}.json"
     collected_at = datetime.now(timezone.utc).isoformat()
-    directions_to_run = list(RESEARCH_DIRECTIONS)
-    if include_supplier_relationships:
-        directions_to_run.append(TECHNOLOGY_AND_SUPPLIER_DIRECTION)
+    specs_by_name = {
+        direction["direction"]: direction
+        for direction in [*RESEARCH_DIRECTIONS, TECHNOLOGY_AND_SUPPLIER_DIRECTION]
+    }
+    requested_names: Optional[List[str]] = None
+    if directions is not None:
+        requested_names = [str(name) for name in directions]
+    elif isinstance(plan, dict):
+        raw_names = plan.get("request_directions") or plan.get("selected_direction_names")
+        if raw_names is None and isinstance(plan.get("selected_directions"), list):
+            raw_names = [
+                row.get("direction")
+                for row in plan["selected_directions"]
+                if isinstance(row, dict)
+            ]
+        if raw_names is not None:
+            requested_names = [str(name) for name in raw_names]
+
+    if requested_names is None:
+        directions_to_run = list(RESEARCH_DIRECTIONS)
+        if include_supplier_relationships:
+            directions_to_run.append(TECHNOLOGY_AND_SUPPLIER_DIRECTION)
+    else:
+        directions_to_run = []
+        seen_names = set()
+        for name in requested_names:
+            if name in seen_names or name not in specs_by_name:
+                continue
+            seen_names.add(name)
+            directions_to_run.append(specs_by_name[name])
+    plan_applied = requested_names is not None
+    plan_summary = None
+    if isinstance(plan, dict):
+        plan_summary = {
+            key: plan.get(key)
+            for key in (
+                "schema",
+                "mode",
+                "counts",
+                "selected_direction_names",
+                "skipped_directions",
+                "estimated_cost_dollars",
+                "budget",
+            )
+            if key in plan
+        }
+
+    if not directions_to_run:
+        planned_reason = "planner_no_paid_research"
+        if path.is_file():
+            logger.info("Exa research skipped by planner; preserving existing raw artifact")
+            return {
+                "status": "skipped",
+                "reason": planned_reason,
+                "raw_file": path.name,
+                "search_type": resolved_type,
+                "directions_requested": 0,
+                "directions_completed": 0,
+                "directions_failed": 0,
+                "total_cost_dollars": None,
+                "planned_directions": [],
+                "plan_applied": True,
+            }
+        payload = {
+            "schema": RAW_SCHEMA,
+            "provider": "exa",
+            "domain": host,
+            "company_name": company,
+            "search_type": resolved_type,
+            "collected_at": collected_at,
+            "status": "skipped",
+            "reason": planned_reason,
+            "queries": [],
+            "errors": [],
+            "total_cost_dollars": None,
+        }
+        if plan_summary is not None:
+            payload["research_plan"] = plan_summary
+        path.write_text(
+            json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8"
+        )
+        logger.info("Exa research skipped by planner: no paid directions selected")
+        return {
+            "status": "skipped",
+            "reason": planned_reason,
+            "raw_file": path.name,
+            "search_type": resolved_type,
+            "directions_requested": 0,
+            "directions_completed": 0,
+            "directions_failed": 0,
+            "total_cost_dollars": None,
+            "planned_directions": [],
+            "plan_applied": True,
+        }
 
     if not resolved_key:
         payload = {
@@ -767,6 +866,8 @@ def collect_exa_research(
             "errors": [],
             "total_cost_dollars": None,
         }
+        if plan_summary is not None:
+            payload["research_plan"] = plan_summary
         path.write_text(
             json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8"
         )
@@ -780,12 +881,26 @@ def collect_exa_research(
             "directions_completed": 0,
             "directions_failed": 0,
             "total_cost_dollars": None,
+            "planned_directions": [d["direction"] for d in directions_to_run],
+            "plan_applied": plan_applied,
         }
 
+    selected_names = {direction["direction"] for direction in directions_to_run}
+    existing_queries: List[Dict[str, Any]] = []
+    if plan_applied and path.is_file():
+        try:
+            existing_payload = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(existing_payload, dict):
+                existing_queries = [
+                    query
+                    for query in (existing_payload.get("queries") or [])
+                    if isinstance(query, dict)
+                    and query.get("direction") not in selected_names
+                ]
+        except Exception:  # noqa: BLE001
+            existing_queries = []
+
     queries: List[Dict[str, Any]] = []
-    failed_reasons: List[str] = []
-    total_cost = 0.0
-    has_cost = False
 
     for direction in directions_to_run:
         request = _build_request(
@@ -820,35 +935,52 @@ def collect_exa_research(
             entry.update(normalized)
             entry["status"] = "completed"
             entry["reason"] = None
-            if normalized.get("cost_dollars") is not None:
-                total_cost += float(normalized["cost_dollars"])
-                has_cost = True
             logger.info("Exa direction %s completed", direction["direction"])
         except Exception as exc:  # noqa: BLE001 - fixed safe reason codes only
             reason = str(exc)
             if not reason.startswith("provider_"):
                 reason = "provider_request_failed"
             entry["reason"] = reason
-            failed_reasons.append(reason)
             logger.warning("Exa direction %s failed (%s)", direction["direction"], reason)
         queries.append(entry)
 
-    completed_count = sum(1 for query in queries if query["status"] == "completed")
-    failed_count = len(queries) - completed_count
+    if existing_queries:
+        direction_order = {
+            direction["direction"]: index
+            for index, direction in enumerate(
+                [*RESEARCH_DIRECTIONS, TECHNOLOGY_AND_SUPPLIER_DIRECTION]
+            )
+        }
+        queries = existing_queries + queries
+        queries.sort(key=lambda query: direction_order.get(query.get("direction"), 99))
+
+    completed_count = sum(1 for query in queries if query.get("status") == "completed")
+    failed_count = sum(1 for query in queries if query.get("status") == "error")
+    failed_reasons = [
+        str(query.get("reason"))
+        for query in queries
+        if query.get("status") == "error" and query.get("reason")
+    ]
     if completed_count == len(queries):
         status = "completed"
         reason: Optional[str] = None
     elif completed_count > 0:
         status = "partial"
         reason = next(
-            (query["reason"] for query in queries if query.get("reason")),
+            (query.get("reason") for query in queries if query.get("reason")),
             "partial_exa_research",
         )
     else:
         status = "error"
         reason = failed_reasons[0] if failed_reasons else "provider_request_failed"
 
-    total_cost_value = round(total_cost, 6) if has_cost else None
+    costs = [
+        float(query["cost_dollars"])
+        for query in queries
+        if isinstance(query.get("cost_dollars"), (int, float))
+        and not isinstance(query.get("cost_dollars"), bool)
+    ]
+    total_cost_value = round(sum(costs), 6) if costs else None
     payload = {
         "schema": RAW_SCHEMA,
         "provider": "exa",
@@ -859,9 +991,11 @@ def collect_exa_research(
         "status": status,
         "reason": reason,
         "queries": queries,
-        "errors": sorted(set(failed_reasons)),
+        "errors": sorted({str(item) for item in failed_reasons}),
         "total_cost_dollars": total_cost_value,
     }
+    if plan_summary is not None:
+        payload["research_plan"] = plan_summary
     path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
     return {
         "status": status,
@@ -872,4 +1006,6 @@ def collect_exa_research(
         "directions_completed": completed_count,
         "directions_failed": failed_count,
         "total_cost_dollars": total_cost_value,
+        "planned_directions": [d["direction"] for d in directions_to_run],
+        "plan_applied": plan_applied,
     }

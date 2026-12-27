@@ -22,7 +22,7 @@ findings into the Gemini self-learning loop.
 
 ## Phase 1 — Adaptive Research Planner
 
-### EXA-1: Build adaptive Exa research planner
+### EXA-1: Build adaptive Exa research planner — ✅ Implemented
 
 **Priority:** Urgent  
 **Estimate:** 1–2 days  
@@ -51,14 +51,14 @@ fields, conflicts, freshness, commercial value, and per-run budget.
 - Persist plan decisions/audit metadata in Supabase/S3.
 
 **Acceptance criteria**
-- [ ] Plan is deterministic for identical inputs and config.
-- [ ] Planner returns zero paid requests when evidence is complete/fresh.
-- [ ] Missing/conflicting licence evidence selects `licenses`.
-- [ ] Missing supplier categories selects `technology_and_suppliers` or targeted
+- [x] Plan is deterministic for identical inputs and config.
+- [x] Planner returns zero paid requests when evidence is complete/fresh.
+- [x] Missing/conflicting licence evidence selects `licenses`.
+- [x] Missing supplier categories selects `technology_and_suppliers` or targeted
       supplier direction.
-- [ ] Plan includes explicit reason codes for every selected and skipped item.
-- [ ] Unit tests cover empty/fresh/conflicting/high-value/budget-capped cases.
-- [ ] Existing four-direction behavior remains available behind a flag.
+- [x] Plan includes explicit reason codes for every selected and skipped item.
+- [x] Unit tests cover empty/fresh/conflicting/high-value/budget-capped cases.
+- [x] Existing four-direction behavior remains available behind a flag.
 
 ---
 

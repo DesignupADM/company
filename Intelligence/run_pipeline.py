@@ -56,6 +56,11 @@ from Intelligence.provider_resolution import build_provider_resolution
 from Intelligence.enrichment_planner import build_enrichment_plan
 from Intelligence.scope_discovery import build_scope_plan
 from Intelligence.regulatory.routing import build_regulatory_plan
+from Intelligence.exa_planner import (
+    build_exa_research_plan,
+    load_exa_planner_context,
+    write_exa_plan,
+)
 from Intelligence.supabase_store import save_report_to_supabase
 from Intelligence.bunny_storage import (
     PROJECT_ROOT,
@@ -247,10 +252,31 @@ def run_pipeline(
         raw_dir.mkdir(parents=True, exist_ok=True)
         logger.info("Stage 2c: Collecting Exa company research...")
         try:
+            planner_context = load_exa_planner_context(
+                domain,
+                raw_dir,
+                analysis_dir,
+            )
+            exa_research_plan = build_exa_research_plan(
+                company_name,
+                domain,
+                evidence=planner_context.get("evidence"),
+                existing_exa_raw=planner_context.get("existing_exa_raw"),
+                known_entities=planner_context.get("known_entities"),
+            )
+            write_exa_plan(exa_research_plan, raw_dir, domain=domain)
+            logger.info(
+                "Exa adaptive plan: mode=%s selected=%s skipped=%s estimated=$%s",
+                exa_research_plan.get("mode"),
+                ",".join(exa_research_plan.get("selected_direction_names") or []) or "none",
+                len(exa_research_plan.get("skipped_directions") or []),
+                exa_research_plan.get("estimated_cost_dollars"),
+            )
             exa_collection = collect_exa_research(
                 domain,
                 raw_dir,
                 company_name=company_name,
+                plan=exa_research_plan,
             )
             logger.info(
                 "Exa research collection: status=%s reason=%s completed=%s/%s",
