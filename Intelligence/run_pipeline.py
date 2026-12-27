@@ -53,6 +53,8 @@ from Intelligence.provider_resolution import build_provider_resolution
 from Intelligence.enrichment_planner import build_enrichment_plan
 from Intelligence.scope_discovery import build_scope_plan
 from Intelligence.regulatory.routing import build_regulatory_plan
+from Intelligence.supabase_store import save_report_to_supabase
+from Intelligence.bunny_storage import PROJECT_ROOT, upload_file, upload_paths
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +89,10 @@ def run_pipeline(
     regulatory_timeout: int = 60,
     two_pass_collection: bool = True,
     collect_supplier_research: bool = True,
+    save_to_supabase: bool = False,
+    supabase_client: Optional[Any] = None,
+    upload_to_bunny: bool = False,
+    bunny_client: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """Run the full pipeline for a single company/domain.
 
@@ -111,6 +117,16 @@ def run_pipeline(
             adapters before analysis and writes normalized records to
             ``raw/regulatory_<domain>.json``. Defaults to False because these
             adapters make public network requests.
+        save_to_supabase: If True, upsert the final derived report and AI
+            narrative to Supabase. Missing Supabase configuration is recorded
+            as ``skipped`` and does not fail the pipeline.
+        supabase_client: Optional injected Supabase client (used by tests or
+            callers that already created one).
+        upload_to_bunny: If True, upload generated ``raw_dir`` and
+            ``analysis_dir`` files to Bunny Storage over S3. Missing Bunny
+            configuration is recorded as ``skipped`` and does not fail the
+            pipeline.
+        bunny_client: Optional injected boto3 S3 client for Bunny Storage.
 
     Returns:
         The final combined report dict (same as final_report.json contents).
@@ -524,6 +540,62 @@ def run_pipeline(
             ai_metadata.get("reason"),
         )
 
+    # Stage 6: Persist derived report to Supabase (optional, non-fatal).
+    if save_to_supabase:
+        logger.info("Stage 6: Saving report to Supabase...")
+        storage_result = save_report_to_supabase(
+            final_report,
+            company_name=company_name,
+            analysis_dir=analysis_dir,
+            source_path=analysis_dir / "final_report.json",
+            client=supabase_client,
+        )
+        final_report.setdefault("storage", {})["supabase"] = storage_result
+        analysis_dir.mkdir(parents=True, exist_ok=True)
+        with open(analysis_dir / "final_report.json", "w", encoding="utf-8") as f:
+            json.dump(final_report, f, indent=2, default=str)
+        logger.info(
+            "Supabase storage status: %s (%s)",
+            storage_result.get("status"),
+            storage_result.get("reason"),
+        )
+
+    # Stage 7: Upload generated raw + analysis files to Bunny Storage (optional, non-fatal).
+    if upload_to_bunny:
+        logger.info("Stage 7: Uploading generated files to Bunny Storage...")
+        bunny_key_root = PROJECT_ROOT
+        if (
+            raw_dir.parent == analysis_dir.parent
+            and raw_dir.parent.parent.name == "data"
+            and len(raw_dir.parents) >= 3
+        ):
+            bunny_key_root = raw_dir.parents[2]
+        bunny_targets = [path for path in (raw_dir, analysis_dir) if path.exists()]
+        bunny_result = upload_paths(
+            bunny_targets,
+            key_root=bunny_key_root,
+            client=bunny_client,
+            collect_results=False,
+        )
+        final_report.setdefault("storage", {})["bunny"] = bunny_result
+        analysis_dir.mkdir(parents=True, exist_ok=True)
+        with open(analysis_dir / "final_report.json", "w", encoding="utf-8") as f:
+            json.dump(final_report, f, indent=2, default=str)
+        if bunny_result.get("status") in {"completed", "partial"}:
+            upload_file(
+                analysis_dir / "final_report.json",
+                key_root=bunny_key_root,
+                bucket=bunny_result.get("bucket"),
+                client=bunny_client,
+            )
+        logger.info(
+            "Bunny storage status: %s (uploaded=%s unchanged=%s errors=%s)",
+            bunny_result.get("status"),
+            bunny_result.get("uploaded"),
+            bunny_result.get("unchanged"),
+            bunny_result.get("error"),
+        )
+
     logger.info("Report readiness: %s", final_report["readiness"])
     igaming = final_report.get("igaming_stack", {})
     exa = final_report.get("exa_research", {})
@@ -614,6 +686,16 @@ if __name__ == "__main__":
         action="store_true",
         help="Exit with code 3 after writing a report that fails readiness checks",
     )
+    parser.add_argument(
+        "--no-supabase",
+        action="store_true",
+        help="Do not save the report to Supabase",
+    )
+    parser.add_argument(
+        "--no-bunny",
+        action="store_true",
+        help="Do not upload generated files to Bunny Storage",
+    )
     args = parser.parse_args()
 
     result = run_pipeline(
@@ -628,6 +710,8 @@ if __name__ == "__main__":
         collect_regulatory_data=args.regulatory,
         two_pass_collection=not args.no_second_pass,
         collect_supplier_research=not args.no_supplier_research,
+        save_to_supabase=not args.no_supabase,
+        upload_to_bunny=not args.no_bunny,
     )
 
     print(json.dumps(result, indent=2))

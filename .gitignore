@@ -1,6 +1,7 @@
 # Secrets / local configuration
 .env
 .webshare_proxies.json
+.bunny_upload_manifest.json
 
 # Python / tooling caches
 __pycache__/

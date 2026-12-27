@@ -45,6 +45,8 @@ The scraper uses only the Python standard library.
 """
 from __future__ import annotations
 
+from Intelligence.bunny_storage import PROJECT_ROOT, upload_paths
+
 import argparse
 import copy
 import hashlib
@@ -2900,6 +2902,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         action="store_true",
         help="Store the downloaded whitelist HTML inside the snapshot",
     )
+    parser.add_argument(
+        "--no-bunny",
+        action="store_true",
+        help="Do not upload the generated snapshot to Bunny Storage",
+    )
     args = parser.parse_args(argv)
     payload = None
     if args.payload_path:
@@ -2927,6 +2934,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except (SourceUnavailable, ValidationError) as exc:
         print(json.dumps({"status": "failed", "reason": str(exc)}, indent=2), file=sys.stderr)
         return 1
+    if not getattr(args, "no_bunny", False):
+        try:
+            storage = upload_paths(
+                [args.output_root], key_root=PROJECT_ROOT, collect_results=False
+            )
+            if storage.get("status") != "skipped":
+                summary["bunny_storage"] = storage
+        except Exception as exc:  # noqa: BLE001 - upload must not fail the command
+            summary["bunny_storage"] = {
+                "status": "error",
+                "error": f"{type(exc).__name__}: {exc}",
+            }
     print(json.dumps(summary, indent=2, ensure_ascii=False, default=str))
     return 0
 

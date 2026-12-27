@@ -256,6 +256,8 @@ def run_batch(
     summary_path: Optional[Path] = None,
     runner: Optional[Callable[..., Dict[str, Any]]] = None,
     continue_on_error: bool = True,
+    save_to_supabase: bool = False,
+    upload_to_bunny: bool = False,
 ) -> Dict[str, Any]:
     """Run the full pipeline sequentially for each operator row.
 
@@ -301,6 +303,8 @@ def run_batch(
                 run_ai_analysis=run_ai_analysis,
                 collect_exa=collect_exa,
                 collect_regulatory_data=collect_regulatory_data,
+                save_to_supabase=save_to_supabase,
+                upload_to_bunny=upload_to_bunny,
             )
             record.update(_summarize_report(report))
             record.update({
@@ -336,6 +340,8 @@ def run_batch(
             "run_ai_analysis": run_ai_analysis,
             "collect_exa": collect_exa,
             "collect_regulatory_data": collect_regulatory_data,
+            "save_to_supabase": save_to_supabase,
+            "upload_to_bunny": upload_to_bunny,
             "analyzers": list(
                 DEFAULT_ANALYZERS if analyzers is None else analyzers
             ),
@@ -413,6 +419,16 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Maximum number of rows to process",
     )
+    parser.add_argument(
+        "--no-supabase",
+        action="store_true",
+        help="Do not save reports to Supabase",
+    )
+    parser.add_argument(
+        "--no-bunny",
+        action="store_true",
+        help="Do not upload generated files to Bunny Storage",
+    )
     return parser
 
 
@@ -451,6 +467,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         collect_regulatory_data=args.regulatory,
         analyzers=args.analyzers,
         summary_path=Path(args.summary),
+        save_to_supabase=not args.no_supabase,
+        upload_to_bunny=not args.no_bunny,
     )
     print(json.dumps(summary, indent=2, sort_keys=True))
     return 0 if summary["failed"] == 0 else 1

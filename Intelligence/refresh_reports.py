@@ -6,6 +6,7 @@ from pathlib import Path
 
 from Intelligence.ai_summary import build_short_summary
 from Intelligence.benchmark import evaluate_dataset, load_reports
+from Intelligence.bunny_storage import PROJECT_ROOT, upload_paths
 from Intelligence.run_pipeline import run_pipeline
 
 
@@ -108,11 +109,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=Path("data"))
     parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--no-bunny",
+        action="store_true",
+        help="Do not upload the refresh output directory to Bunny Storage",
+    )
     args = parser.parse_args()
     dataset = json.loads((Path(__file__).parent / "benchmarks/operator_benchmark.json").read_text())
     output = args.output or args.source / "refreshes" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     print(output, flush=True)
     manifest = refresh(dataset, args.source, output)
+    if not args.no_bunny:
+        storage = upload_paths([output], key_root=PROJECT_ROOT, collect_results=False)
+        print(json.dumps({"bunny": storage}, indent=2, default=str), flush=True)
     return int(bool(manifest["errors"] or manifest["missing_reports"]))
 
 

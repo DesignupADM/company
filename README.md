@@ -233,6 +233,18 @@ WEBSHARE_PROXY_COUNTRY_CODES=GE   # optional ISO country filter for proxy list (
 BROWSERLESS_TOKEN=...
 DEEPSEEK_API_KEY=...
 EXA_API_KEY=...
+SUPABASE_URL=https://<project>.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+# optional server-side key preferred when present:
+# SUPABASE_SECRET_KEY=sb_secret_...
+# SUPABASE_SERVICE_ROLE_KEY=...
+BUNNY_STORAGE_ZONE=<storage zone name / S3 bucket / access key id>
+BUNNY_STORAGE_PASSWORD=<storage zone password / secret access key>
+BUNNY_STORAGE_REGION=de            # de|ny|sg|uk|se|la|jh|syd
+# optional:
+# BUNNY_STORAGE_ENDPOINT=https://de-s3.storage.bunnycdn.com
+# BUNNY_STORAGE_PREFIX=company-intelligence
+# BUNNY_UPLOAD_MANIFEST=/path/to/.bunny_upload_manifest.json
 # optional:
 DEEPSEEK_MODEL=deepseek-chat
 DEEPSEEK_API_BASE=https://api.deepseek.com
@@ -249,7 +261,81 @@ EXA_TIMEOUT_SECONDS=120
   `.webshare_proxies.json` (mode `600`).
 - `Intelligence/ai_summary.py` loads `.env` from the project root first, then
   `company_scrapers/.env`.
+- `Intelligence/supabase_store.py` reads `SUPABASE_URL` and
+  `SUPABASE_PUBLISHABLE_KEY` from the process environment, project root `.env`
+  or `company_scrapers/.env`. A server-side `SUPABASE_SECRET_KEY` /
+  `SUPABASE_SERVICE_ROLE_KEY` is preferred automatically when present.
+- `Intelligence/bunny_storage.py` reads `BUNNY_STORAGE_ZONE`,
+  `BUNNY_STORAGE_PASSWORD`, `BUNNY_STORAGE_REGION` and optional endpoint/prefix
+  values from the process environment, project root `.env` or
+  `company_scrapers/.env`.
 - Never commit `.env`, `.webshare_proxies.json` or raw captures.
+
+### Supabase persistence
+
+Reports and derived company summaries are stored in Supabase tables
+`companies` and `company_reports` (schema: `supabase/schema.sql`). Only derived
+`final_report.json` content and `company_intelligence.txt` are uploaded; raw
+HTML/HAR captures, headers, cookies and secrets stay local.
+
+1. Run `supabase/schema.sql` once in the Supabase SQL editor (creates tables,
+   indexes, update triggers and RLS policies).
+2. Run the pipeline normally — the CLI now saves reports automatically when
+   Supabase credentials are configured; pass `--no-supabase` to disable it.
+   Batch runs accept the same `--no-supabase` flag.
+3. Sync existing local reports:
+
+```bash
+# Preview all top-level data/<domain>/analysis/final_report.json payloads
+PYTHONPATH=. python -m Intelligence.supabase_store --sync --dry-run
+
+# Save/update every domain report (idempotent per domain + generated_at)
+PYTHONPATH=. python -m Intelligence.supabase_store --sync
+
+# Save one report explicitly
+PYTHONPATH=. python -m Intelligence.supabase_store \
+  --report data/example.com/analysis/final_report.json
+```
+
+`--include-refreshes` also uploads timestamped reports under
+`data/refreshes/`. Misconfigured or unavailable Supabase storage is recorded as
+`storage.supabase` in `final_report.json` and never fails the local pipeline.
+See `Intelligence/SUPABASE.md` for the table layout and security notes.
+
+### Bunny Storage (S3) uploads
+
+Generated artifacts can also be uploaded to a Bunny Storage zone with S3
+compatibility enabled. Object keys preserve project-relative paths (for example
+`data/example.com/raw/network_example.com.har` and
+`data/example.com/analysis/final_report.json`). Secrets such as `.env`,
+`.webshare_proxies.json`, session cookies and Python caches are excluded.
+
+Configure `BUNNY_STORAGE_ZONE`, `BUNNY_STORAGE_PASSWORD` and
+`BUNNY_STORAGE_REGION` (the access key ID is the storage zone name and the
+secret access key is the storage zone password). The pipeline CLI, batch runner
+and regulatory register CLIs upload automatically when configured; pass
+`--no-bunny` to disable. A local manifest (`.bunny_upload_manifest.json`)
+skips unchanged files on repeat syncs; use `--force` to re-upload.
+
+```bash
+# Preview every file/key that would be uploaded under data/
+PYTHONPATH=. python -m Intelligence.bunny_storage --sync data --dry-run
+
+# Upload all existing generated files (data + standalone scraper captures)
+PYTHONPATH=. python -m Intelligence.bunny_storage \
+  --sync data company_scrapers/har_captures
+
+# Upload one file or directory
+PYTHONPATH=. python -m Intelligence.bunny_storage \
+  --file data/example.com/analysis/final_report.json
+
+# Force re-upload of a directory
+PYTHONPATH=. python -m Intelligence.bunny_storage --sync data --force
+```
+
+Upload status is recorded as `storage.bunny` in `final_report.json`; missing
+configuration records `skipped` without failing the pipeline. See
+`Intelligence/BUNNY_STORAGE.md` for details.
 
 ## Usage
 

@@ -56,3 +56,9 @@ playwright>=1.40
 
 # Browserless BAP session export (scripts/export_session_browserless.py)
 browserless-bap>=0.5.1
+
+# Supabase persistence for company intelligence reports
+supabase==2.34.3
+
+# Bunny Storage S3-compatible uploads
+boto3==1.45.8
