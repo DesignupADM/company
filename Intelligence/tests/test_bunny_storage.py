@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 from Intelligence.bunny_storage import (
     get_bunny_credentials,
+    hydrate_domain,
+    list_bunny_objects,
     main,
     upload_file,
     upload_paths,
@@ -33,6 +35,33 @@ class _FakeS3Client:
             "metadata": kwargs.get("Metadata"),
         }
         return {"ETag": '"fake-etag"'}
+
+    def list_objects_v2(self, *, Bucket, Prefix="", MaxKeys=1000, ContinuationToken=None):
+        contents = []
+        for (bucket, key), payload in sorted(self.objects.items()):
+            if bucket != Bucket or not key.startswith(Prefix):
+                continue
+            contents.append({
+                "Key": key,
+                "Size": len(payload["body"]),
+                "ETag": '"fake-etag"',
+                "LastModified": "2026-12-27T00:00:00+00:00",
+            })
+        return {
+            "Contents": contents[:MaxKeys],
+            "KeyCount": len(contents),
+            "IsTruncated": False,
+        }
+
+    def get_object(self, *, Bucket, Key):
+        stored = self.objects.get((Bucket, Key))
+        if stored is None:
+            raise KeyError(Key)
+        return {
+            "Body": io.BytesIO(stored["body"]),
+            "ETag": '"fake-etag"',
+            "ContentType": stored.get("content_type"),
+        }
 
 
 class BunnyStorageTests(unittest.TestCase):
@@ -200,6 +229,101 @@ class BunnyStorageTests(unittest.TestCase):
         payload = json.loads(stdout.getvalue())
         self.assertEqual(payload["status"], "dry_run")
         self.assertEqual(payload["total_files"], 1)
+
+    def test_hydrate_domain_lists_and_downloads_remote_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            client = _FakeS3Client()
+            client.objects[("my-zone", "data/example.com/raw/network_example.com.txt")] = {
+                "body": b"capture-data",
+                "content_type": "text/plain",
+            }
+            client.objects[("my-zone", "data/example.com/analysis/final_report.json")] = {
+                "body": b'{"domain":"example.com"}',
+                "content_type": "application/json",
+            }
+            client.objects[("my-zone", "data/other.com/raw/nope.txt")] = {
+                "body": b"nope",
+                "content_type": "text/plain",
+            }
+            dest = root / "hydrated"
+            with patch.dict(
+                os.environ,
+                {
+                    "COMPANY_SCRAPERS_DISABLE_DOTENV": "1",
+                    "BUNNY_STORAGE_ZONE": "my-zone",
+                    "BUNNY_STORAGE_PASSWORD": "secret",
+                },
+                clear=False,
+            ):
+                objects = list_bunny_objects("data/example.com/", client=client)
+                result = hydrate_domain(
+                    "example.com",
+                    dest,
+                    client=client,
+                    collect_results=True,
+                )
+            self.assertEqual(len(objects), 2)
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(result["downloaded"], 2)
+            self.assertEqual(
+                (dest / "data" / "example.com" / "raw" / "network_example.com.txt").read_bytes(),
+                b"capture-data",
+            )
+            self.assertTrue(
+                (dest / "data" / "example.com" / "analysis" / "final_report.json").is_file()
+            )
+            self.assertFalse((dest / "data" / "other.com").exists())
+
+    def test_pipeline_ephemeral_workspace_hydrates_uploads_and_cleans_local(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            work_root = root / "work"
+            manifest = root / "manifest.json"
+            client = _FakeS3Client()
+            client.objects[("my-zone", "data/example.com/raw/network_example.com.txt")] = {
+                "body": b"remote-capture",
+                "content_type": "text/plain",
+            }
+            with patch.dict(
+                os.environ,
+                {
+                    "COMPANY_SCRAPERS_DISABLE_DOTENV": "1",
+                    "BUNNY_STORAGE_ZONE": "my-zone",
+                    "BUNNY_STORAGE_PASSWORD": "secret",
+                    "BUNNY_UPLOAD_MANIFEST": str(manifest),
+                },
+                clear=False,
+            ):
+                report = run_pipeline(
+                    company_name="Example",
+                    domain="example.com",
+                    analyzers=[],
+                    run_scrapy_first=False,
+                    collect_infra=False,
+                    run_ai_analysis=False,
+                    collect_exa=False,
+                    collect_regulatory_data=False,
+                    upload_to_bunny=True,
+                    bunny_client=client,
+                    ephemeral_workspace=True,
+                    hydrate_from_bunny=True,
+                    cleanup_local=True,
+                    work_root=work_root,
+                )
+            self.assertEqual(report["storage"]["hydrate"]["downloaded"], 1)
+            self.assertEqual(report["storage"]["bunny"]["status"], "completed")
+            self.assertEqual(
+                report["storage"]["bunny"]["s3_prefix"],
+                "data/example.com/",
+            )
+            self.assertTrue(
+                any(key == "data/example.com/raw/network_example.com.txt" for _, key in client.objects)
+            )
+            self.assertTrue(
+                any(key == "data/example.com/analysis/final_report.json" for _, key in client.objects)
+            )
+            self.assertEqual(list(work_root.iterdir()), [])
 
     def test_pipeline_uploads_raw_and_analysis_files_when_enabled(self):
         with tempfile.TemporaryDirectory() as tmp:

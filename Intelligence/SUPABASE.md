@@ -35,9 +35,12 @@ API keys are never uploaded.
 - `public.companies` — one row per domain with latest company identity,
   coverage/readiness status and latest report timestamp.
 - `public.company_reports` — full derived report snapshots with searchable
-  summary columns, AI narrative text, report SHA-256, source path and JSONB
-  `report` payload. Rows are unique per `(domain, generated_at)` and upserted
-  idempotently.
+  summary columns, AI narrative text, report SHA-256, source path, remote
+  artifact metadata (`s3_bucket`, `s3_prefix`, `artifact_count`,
+  `artifact_bytes`) and JSONB `report` payload. Rows are unique per
+  `(domain, generated_at)` and upserted idempotently. The pipeline uploads
+  files to Bunny S3 before the Supabase upsert so these columns point at the
+  remote artifact prefix.
 
 `report` contains the same derived JSON written to
 `data/<domain>/analysis/final_report.json`. `ai_summary` contains
@@ -69,7 +72,18 @@ PYTHONPATH=. python -m Intelligence.supabase_store --sync --include-refreshes
 # Save selected files
 PYTHONPATH=. python -m Intelligence.supabase_store \
   --report data/example.com/analysis/final_report.json
+
+# Read the latest stored metadata/row for a domain
+PYTHONPATH=. python -m Intelligence.supabase_store --fetch-domain example.com
+
+# Fetch the full stored report JSON to a local file
+PYTHONPATH=. python -m Intelligence.supabase_store \
+  --fetch-domain example.com --output /tmp/example-final-report.json
 ```
+
+Schema migration `supabase/migrations/0002_remote_storage_metadata.sql` adds
+the S3 metadata columns; `supabase/schema.sql` also includes them for new
+projects.
 
 ## Security note
 

@@ -316,6 +316,8 @@ def _load_env_file(env_path: Path) -> None:
 
 def _load_project_env() -> None:
     """Load EXA_* values from git-ignored project .env files if present."""
+    if os.environ.get("COMPANY_SCRAPERS_DISABLE_DOTENV"):
+        return
     root = Path(__file__).resolve().parents[2]
     for env_path in (root / ".env", root / "company_scrapers" / ".env"):
         _load_env_file(env_path)

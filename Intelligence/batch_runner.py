@@ -258,6 +258,9 @@ def run_batch(
     continue_on_error: bool = True,
     save_to_supabase: bool = False,
     upload_to_bunny: bool = False,
+    ephemeral_workspace: bool = False,
+    hydrate_from_bunny: bool = False,
+    cleanup_local: bool = False,
 ) -> Dict[str, Any]:
     """Run the full pipeline sequentially for each operator row.
 
@@ -305,6 +308,9 @@ def run_batch(
                 collect_regulatory_data=collect_regulatory_data,
                 save_to_supabase=save_to_supabase,
                 upload_to_bunny=upload_to_bunny,
+                ephemeral_workspace=ephemeral_workspace,
+                hydrate_from_bunny=hydrate_from_bunny,
+                cleanup_local=cleanup_local,
             )
             record.update(_summarize_report(report))
             record.update({
@@ -342,6 +348,9 @@ def run_batch(
             "collect_regulatory_data": collect_regulatory_data,
             "save_to_supabase": save_to_supabase,
             "upload_to_bunny": upload_to_bunny,
+            "ephemeral_workspace": ephemeral_workspace,
+            "hydrate_from_bunny": hydrate_from_bunny,
+            "cleanup_local": cleanup_local,
             "analyzers": list(
                 DEFAULT_ANALYZERS if analyzers is None else analyzers
             ),
@@ -429,6 +438,16 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Do not upload generated files to Bunny Storage",
     )
+    parser.add_argument(
+        "--local-data",
+        action="store_true",
+        help="Use local data/ instead of ephemeral temporary workspaces",
+    )
+    parser.add_argument(
+        "--keep-local",
+        action="store_true",
+        help="Keep local workspaces after successful remote persistence",
+    )
     return parser
 
 
@@ -469,6 +488,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         summary_path=Path(args.summary),
         save_to_supabase=not args.no_supabase,
         upload_to_bunny=not args.no_bunny,
+        ephemeral_workspace=not args.local_data,
+        hydrate_from_bunny=not args.no_scrapy,
+        cleanup_local=not args.keep_local,
     )
     print(json.dumps(summary, indent=2, sort_keys=True))
     return 0 if summary["failed"] == 0 else 1

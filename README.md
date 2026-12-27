@@ -333,6 +333,15 @@ PYTHONPATH=. python -m Intelligence.bunny_storage \
 PYTHONPATH=. python -m Intelligence.bunny_storage --sync data --force
 ```
 
+The pipeline CLI uses an ephemeral temporary workspace by default (not local
+`data/`), uploads to Bunny, upserts Supabase, then deletes the workspace only
+after both remote writes succeed. Use `--local-data` to keep the old local
+workflow or `--keep-local` to preserve the temporary workspace. With
+`--no-scrapy`, existing `data/<domain>/` files are hydrated from Bunny first.
+Remote reads/downloads are available via
+`python -m Intelligence.bunny_storage --hydrate-domain <domain>` and
+`python -m Intelligence.supabase_store --fetch-domain <domain>`.
+
 Upload status is recorded as `storage.bunny` in `final_report.json`; missing
 configuration records `skipped` without failing the pipeline. See
 `Intelligence/BUNNY_STORAGE.md` for details.

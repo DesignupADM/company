@@ -37,6 +37,9 @@ import json
 import logging
 import mimetypes
 import os
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
@@ -321,6 +324,7 @@ def _upload_one(
     dry_run: bool = False,
     metadata: Optional[Dict[str, Any]] = None,
     content_type: Optional[str] = None,
+    manifest_lock: Optional[threading.Lock] = None,
 ) -> Dict[str, Any]:
     stat = path.stat()
     cache_key = f"{bucket}/{key}" if bucket else key
@@ -353,12 +357,17 @@ def _upload_one(
             **extra,
         )
     etag = response.get("ETag") if isinstance(response, dict) else None
-    manifest.setdefault("entries", {})[cache_key] = {
+    entry = {
         "size": stat.st_size,
         "mtime_ns": stat.st_mtime_ns,
         "etag": etag,
         "uploaded_at": datetime.now(timezone.utc).isoformat(),
     }
+    if manifest_lock is not None:
+        with manifest_lock:
+            manifest.setdefault("entries", {})[cache_key] = entry
+    else:
+        manifest.setdefault("entries", {})[cache_key] = entry
     return {
         "status": "uploaded",
         "key": key,
@@ -468,6 +477,7 @@ def upload_paths(
     metadata: Optional[Dict[str, Any]] = None,
     content_type: Optional[str] = None,
     collect_results: bool = False,
+    max_workers: int = 8,
 ) -> Dict[str, Any]:
     """Upload files/directories recursively. Failures are per-file and non-fatal."""
     input_roots = [Path(item) for item in paths]
@@ -513,12 +523,14 @@ def upload_paths(
     summary: Dict[str, Any] = {
         "schema": SCHEMA,
         "dry_run": dry_run,
+        "prefix": resolved_prefix,
         "total_files": len(files),
         "uploaded": 0,
         "unchanged": 0,
         "skipped": 0,
         "error": 0,
         "bytes_uploaded": 0,
+        "bytes_total": sum(file_path.stat().st_size for file_path in files),
         "failed": [],
     }
 
@@ -531,7 +543,6 @@ def upload_paths(
         keys = [build_key(file_path, input_roots) for file_path in files]
         summary["bucket"] = resolved_bucket or None
         summary["keys"] = keys[:20]
-        summary["bytes_total"] = sum(file_path.stat().st_size for file_path in files)
         summary["uploaded"] = len(files)
         if collect_results:
             summary["results"] = [
@@ -580,29 +591,11 @@ def upload_paths(
     results: List[Dict[str, Any]] = []
     dirty = False
     success_since_save = 0
+    manifest_lock = threading.Lock()
+    keyed_files = [(file_path, build_key(file_path, input_roots)) for file_path in files]
 
-    for file_path in files:
-        key = build_key(file_path, input_roots)
-        try:
-            result = _upload_one(
-                file_path,
-                key=key,
-                bucket=resolved_bucket,
-                client=client,
-                manifest=manifest,
-                force=force,
-                metadata=metadata,
-                content_type=content_type,
-            )
-        except Exception as exc:  # noqa: BLE001 - one file must not stop a sync
-            logger.warning("Bunny upload failed for %s (%s)", file_path, type(exc).__name__)
-            result = {
-                "status": "error",
-                "reason": "upload_failed",
-                "path": str(file_path),
-                "key": key,
-                "error": f"{type(exc).__name__}: {exc}",
-            }
+    def process_result(file_path: Path, key: str, result: Dict[str, Any]) -> None:
+        nonlocal dirty, success_since_save
         status = result.get("status")
         if status == "uploaded":
             summary["uploaded"] += 1
@@ -622,8 +615,46 @@ def upload_paths(
                 "error": result.get("error") or result.get("reason"),
             })
         if collect_results:
-            result = {**result, "path": str(file_path)}
-            results.append(result)
+            results.append({**result, "path": str(file_path)})
+
+    def upload_task(file_path: Path, key: str) -> Tuple[Path, str, Dict[str, Any]]:
+        try:
+            result = _upload_one(
+                file_path,
+                key=key,
+                bucket=resolved_bucket,
+                client=client,
+                manifest=manifest,
+                force=force,
+                metadata=metadata,
+                content_type=content_type,
+                manifest_lock=manifest_lock,
+            )
+        except Exception as exc:  # noqa: BLE001 - one file must not stop a sync
+            logger.warning("Bunny upload failed for %s (%s)", file_path, type(exc).__name__)
+            result = {
+                "status": "error",
+                "reason": "upload_failed",
+                "path": str(file_path),
+                "key": key,
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+        return file_path, key, result
+
+    workers = max(1, int(max_workers or 1))
+    if workers == 1 or len(keyed_files) == 1:
+        for file_path, key in keyed_files:
+            _, _, result = upload_task(file_path, key)
+            process_result(file_path, key, result)
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [
+                pool.submit(upload_task, file_path, key)
+                for file_path, key in keyed_files
+            ]
+            for future in as_completed(futures):
+                file_path, key, result = future.result()
+                process_result(file_path, key, result)
 
     if dirty:
         _save_manifest(manifest_path, manifest)
@@ -635,6 +666,269 @@ def upload_paths(
     if collect_results:
         summary["results"] = results
     return summary
+
+
+# ---------------------------------------------------------------------------
+# Read / hydrate operations
+# ---------------------------------------------------------------------------
+
+
+def list_bunny_objects(
+    logical_prefix: str = "",
+    *,
+    client: Any = None,
+    bucket: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """List remote object metadata under a logical key prefix.
+
+    Logical keys are the project-relative paths stored after
+    ``BUNNY_STORAGE_PREFIX`` (for example ``data/example.com/raw/``).
+    """
+    creds = get_bunny_credentials()
+    resolved_bucket = bucket or creds["bucket"]
+    if client is None:
+        if not resolved_bucket or not creds["password"]:
+            raise RuntimeError(
+                "Bunny Storage is not configured: set BUNNY_STORAGE_ZONE and "
+                "BUNNY_STORAGE_PASSWORD"
+            )
+        client = create_bunny_client(creds)
+    if not resolved_bucket:
+        raise RuntimeError("bucket is required for Bunny listing")
+    env_prefix = creds["prefix"].strip("/")
+    normalized = logical_prefix.strip("/")
+    object_prefix = "/".join(part for part in (env_prefix, normalized) if part)
+    if object_prefix and not object_prefix.endswith("/") and normalized.endswith("/"):
+        object_prefix += "/"
+    strip_len = len(env_prefix) + 1 if env_prefix else 0
+    objects: List[Dict[str, Any]] = []
+    token: Optional[str] = None
+    try:
+        while True:
+            kwargs: Dict[str, Any] = {
+                "Bucket": resolved_bucket,
+                "Prefix": object_prefix,
+                "MaxKeys": 1000,
+            }
+            if token:
+                kwargs["ContinuationToken"] = token
+            response = client.list_objects_v2(**kwargs)
+            for item in response.get("Contents") or []:
+                key = str(item.get("Key") or "")
+                if not key or key.endswith("/"):
+                    continue
+                logical_key = key[strip_len:] if env_prefix else key
+                objects.append({
+                    "key": key,
+                    "logical_key": logical_key,
+                    "size": item.get("Size"),
+                    "etag": item.get("ETag"),
+                    "last_modified": item.get("LastModified"),
+                })
+            if response.get("IsTruncated"):
+                token = response.get("NextContinuationToken")
+                if not token:
+                    break
+            else:
+                break
+        return objects
+    except Exception as exc:
+        if isinstance(exc, RuntimeError):
+            raise
+        raise RuntimeError(f"{type(exc).__name__}: {exc}") from exc
+
+
+def download_file_from_bunny(
+    logical_key: str,
+    destination: Path | str,
+    *,
+    client: Any = None,
+    bucket: Optional[str] = None,
+    overwrite: bool = True,
+) -> Dict[str, Any]:
+    """Download one logical key from Bunny Storage to a local path."""
+    creds = get_bunny_credentials()
+    resolved_bucket = bucket or creds["bucket"]
+    key = str(logical_key or "").strip("/")
+    if not key:
+        return {"status": "error", "reason": "missing_key", "error": "logical_key is required"}
+    dest = Path(destination)
+    if dest.exists() and not overwrite:
+        return {
+            "status": "unchanged",
+            "logical_key": key,
+            "path": str(dest),
+            "size": dest.stat().st_size,
+        }
+    if client is None:
+        if not resolved_bucket or not creds["password"]:
+            return {
+                "status": "skipped",
+                "reason": "missing_config",
+                "message": "BUNNY_STORAGE_ZONE and BUNNY_STORAGE_PASSWORD are not set",
+            }
+        try:
+            client = create_bunny_client(creds)
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "status": "error",
+                "reason": "client_init_failed",
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+    if not resolved_bucket:
+        return {
+            "status": "error",
+            "reason": "missing_bucket",
+            "error": "bucket is required when a client is supplied",
+        }
+    env_prefix = creds["prefix"].strip("/")
+    object_key = "/".join(part for part in (env_prefix, key) if part)
+    try:
+        response = client.get_object(Bucket=resolved_bucket, Key=object_key)
+        body = response["Body"]
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_name(dest.name + ".bunny-part")
+        size = 0
+        with tmp.open("wb") as handle:
+            if hasattr(body, "iter_chunks"):
+                for chunk in body.iter_chunks(chunk_size=1024 * 1024):
+                    if chunk:
+                        handle.write(chunk)
+                        size += len(chunk)
+            else:
+                data = body.read()
+                handle.write(data)
+                size += len(data)
+        os.replace(tmp, dest)
+        return {
+            "status": "downloaded",
+            "logical_key": key,
+            "key": object_key,
+            "path": str(dest),
+            "size": size,
+            "etag": response.get("ETag"),
+            "content_type": response.get("ContentType"),
+        }
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Bunny download failed for %s (%s)", key, type(exc).__name__)
+        try:
+            tmp.unlink(missing_ok=True)
+        except (OSError, UnboundLocalError):
+            pass
+        return {
+            "status": "error",
+            "reason": "download_failed",
+            "logical_key": key,
+            "key": object_key,
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+
+
+def hydrate_prefix(
+    logical_prefix: str,
+    target_root: Path | str = ".",
+    *,
+    client: Any = None,
+    bucket: Optional[str] = None,
+    overwrite: bool = True,
+    collect_results: bool = False,
+) -> Dict[str, Any]:
+    """Download all objects under a logical prefix into ``target_root``."""
+    root = Path(target_root).resolve()
+    summary: Dict[str, Any] = {
+        "schema": SCHEMA,
+        "status": "completed",
+        "prefix": logical_prefix.strip("/"),
+        "target_root": str(root),
+        "total_files": 0,
+        "downloaded": 0,
+        "skipped": 0,
+        "error": 0,
+        "bytes_downloaded": 0,
+        "failed": [],
+    }
+    try:
+        objects = list_bunny_objects(logical_prefix, client=client, bucket=bucket)
+    except RuntimeError as exc:
+        message = str(exc)
+        if "not configured" in message:
+            summary.update({
+                "status": "skipped",
+                "reason": "missing_config",
+                "message": "BUNNY_STORAGE_ZONE and BUNNY_STORAGE_PASSWORD are not set",
+            })
+        else:
+            summary.update({
+                "status": "error",
+                "reason": "list_failed",
+                "error": message,
+            })
+        return summary
+
+    summary["total_files"] = len(objects)
+    results: List[Dict[str, Any]] = []
+    for item in objects:
+        logical_key = str(item.get("logical_key") or "").lstrip("/")
+        if not logical_key:
+            continue
+        dest = (root / logical_key).resolve()
+        try:
+            dest.relative_to(root)
+        except ValueError:
+            summary["error"] += 1
+            summary["failed"].append({
+                "logical_key": logical_key,
+                "error": "unsafe_destination",
+            })
+            continue
+        result = download_file_from_bunny(
+            logical_key,
+            dest,
+            client=client,
+            bucket=bucket,
+            overwrite=overwrite,
+        )
+        status = result.get("status")
+        if status == "downloaded":
+            summary["downloaded"] += 1
+            summary["bytes_downloaded"] += int(result.get("size") or 0)
+        elif status == "unchanged":
+            summary["skipped"] += 1
+        elif status == "skipped":
+            summary["skipped"] += 1
+        else:
+            summary["error"] += 1
+            summary["failed"].append({
+                "logical_key": logical_key,
+                "error": result.get("error") or result.get("reason"),
+            })
+        if collect_results:
+            results.append(result)
+
+    if summary["error"] and (summary["downloaded"] or summary["skipped"]):
+        summary["status"] = "partial"
+    elif summary["error"]:
+        summary["status"] = "error"
+    if collect_results:
+        summary["results"] = results
+    return summary
+
+
+def hydrate_domain(
+    domain: str,
+    target_root: Path | str = ".",
+    **kwargs: Any,
+) -> Dict[str, Any]:
+    """Download ``data/<domain>/`` raw and analysis files from Bunny Storage."""
+    clean_domain = str(domain or "").strip().lower().rstrip(".")
+    if not clean_domain:
+        return {
+            "schema": SCHEMA,
+            "status": "error",
+            "reason": "missing_domain",
+            "error": "domain is required",
+        }
+    return hydrate_prefix(f"data/{clean_domain}/", target_root, **kwargs)
 
 
 # ---------------------------------------------------------------------------
@@ -668,6 +962,31 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Explicit object key for a single --file",
     )
     parser.add_argument(
+        "--hydrate-domain",
+        default=None,
+        help="Download all data/<domain>/ files from Bunny into --dest",
+    )
+    parser.add_argument(
+        "--hydrate-prefix",
+        default=None,
+        help="Download all objects under a logical prefix (e.g. data/regulatory/) into --dest",
+    )
+    parser.add_argument(
+        "--dest",
+        default=".",
+        help="Destination root for --hydrate-domain/--hydrate-prefix (default: .)",
+    )
+    parser.add_argument(
+        "--no-overwrite",
+        action="store_true",
+        help="Do not overwrite existing local files during hydration",
+    )
+    parser.add_argument(
+        "--list-prefix",
+        default=None,
+        help="List remote objects under a logical prefix and exit",
+    )
+    parser.add_argument(
         "--prefix",
         default=None,
         help="Object key prefix override (default: BUNNY_STORAGE_PREFIX)",
@@ -693,6 +1012,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Re-upload files even when the local manifest says unchanged",
     )
     parser.add_argument(
+        "--workers",
+        type=int,
+        default=8,
+        help="Parallel upload workers (default: 8)",
+    )
+    parser.add_argument(
         "--verbose",
         action="store_true",
         help="Include per-file results in the JSON output",
@@ -710,6 +1035,44 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     manifest_path = Path(args.manifest) if args.manifest else None
     key_root = Path(args.key_root) if args.key_root else None
+
+    if args.hydrate_domain or args.hydrate_prefix or args.list_prefix is not None:
+        if args.hydrate_domain and args.hydrate_prefix:
+            parser.error("use only one of --hydrate-domain/--hydrate-prefix")
+        if args.list_prefix is not None:
+            try:
+                objects = list_bunny_objects(args.list_prefix)
+            except Exception as exc:  # noqa: BLE001
+                print(json.dumps({
+                    "schema": SCHEMA,
+                    "status": "error",
+                    "error": f"{type(exc).__name__}: {exc}",
+                }, indent=2), file=sys.stderr)
+                return 1
+            print(json.dumps({
+                "schema": SCHEMA,
+                "status": "completed",
+                "prefix": args.list_prefix,
+                "count": len(objects),
+                "objects": objects,
+            }, indent=2, default=str))
+            return 0
+        if args.hydrate_domain:
+            result = hydrate_domain(
+                args.hydrate_domain,
+                args.dest,
+                overwrite=not args.no_overwrite,
+                collect_results=args.verbose,
+            )
+        else:
+            result = hydrate_prefix(
+                args.hydrate_prefix,
+                args.dest,
+                overwrite=not args.no_overwrite,
+                collect_results=args.verbose,
+            )
+        print(json.dumps(result, indent=2, default=str))
+        return 0 if result.get("error", 0) == 0 and result.get("status") != "error" else 1
 
     if args.file:
         if len(args.file) > 1 and args.key:
@@ -752,6 +1115,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         force=args.force,
         manifest_path=manifest_path,
         collect_results=args.verbose,
+        max_workers=args.workers,
     )
     print(json.dumps(result, indent=2, default=str))
     return 0 if result.get("error", 0) == 0 else 1

@@ -33,11 +33,19 @@ session cookies and caches are excluded.
    pip install -r company_scrapers/requirements.txt
    ```
 
-## Automatic uploads
+## Automatic uploads and remote-first pipeline
 
-- `python -m Intelligence.run_pipeline` and `Intelligence.batch_runner` upload
-  `data/<domain>/raw/` and `data/<domain>/analysis/` after each run. Pass
-  `--no-bunny` to disable.
+- `python -m Intelligence.run_pipeline` and `Intelligence.batch_runner` create
+  an **ephemeral temporary workspace** by default, upload
+  `data/<domain>/raw/` and `data/<domain>/analysis/` to Bunny and the report
+  metadata/report to Supabase, then remove the local workspace only after both
+  remote writes succeed. Keys still map to `data/<domain>/...`.
+  - Use `--local-data` to work under local `data/`.
+  - Use `--keep-local` to retain the workspace after successful upload.
+  - Pass `--no-bunny` / `--no-supabase` to disable either backend.
+  - With `--no-scrapy`, the pipeline first hydrates `data/<domain>/` from
+    Bunny into the workspace, so re-analysis works on a fresh machine without
+    local captures.
 - `python -m Intelligence.refresh_reports` uploads its generated refresh
   directory. Pass `--no-bunny` to disable.
 - Each `python -m Intelligence.regulatory.<source>_register` command uploads its
@@ -45,6 +53,35 @@ session cookies and caches are excluded.
 - Missing Bunny configuration records a `skipped` status and never fails the
   pipeline or CLI. Upload errors are per-file and non-fatal; inspect
   `storage.bunny` in `final_report.json` or the JSON output/summary.
+- Successful runs record `s3_bucket`, `s3_prefix`, `artifact_count` and
+  `artifact_bytes` in Supabase `company_reports` so readers know where the full
+  files live.
+
+## Reading / hydrating from remote storage
+
+```bash
+# Download a domain's raw + analysis files into ./data/<domain>/
+PYTHONPATH=. python -m Intelligence.bunny_storage --hydrate-domain example.com
+
+# Hydrate to a custom destination root
+PYTHONPATH=. python -m Intelligence.bunny_storage \
+  --hydrate-domain example.com --dest /tmp/ci-work
+
+# Hydrate any logical prefix (e.g. regulatory snapshots)
+PYTHONPATH=. python -m Intelligence.bunny_storage \
+  --hydrate-prefix data/regulatory/ --dest /tmp/ci-work
+
+# List remote objects under a prefix
+PYTHONPATH=. python -m Intelligence.bunny_storage --list-prefix data/example.com/
+
+# Re-analyze existing remote captures without touching local data/
+PYTHONPATH=. python -m Intelligence.run_pipeline "Example" example.com --no-scrapy
+```
+
+Hydration writes local files only in the temporary workspace for analysis;
+`--hydrate-domain` writes to `--dest` only when explicitly requested. Pipeline
+`--no-scrapy` runs hydrate into the ephemeral workspace and clean it after
+successful upload/DB save.
 
 Object keys preserve project-relative paths:
 

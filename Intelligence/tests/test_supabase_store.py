@@ -14,6 +14,8 @@ from Intelligence.supabase_store import (
     build_report_records,
     build_report_summary,
     discover_report_paths,
+    fetch_latest_report,
+    get_latest_report_row,
     get_supabase_credentials,
     main,
     save_report_to_supabase,
@@ -37,6 +39,9 @@ class _FakeQuery:
         return self
 
     def limit(self, *_args, **_kwargs):
+        return self
+
+    def order(self, *_args, **_kwargs):
         return self
 
     def execute(self):
@@ -176,6 +181,35 @@ class SupabaseStoreTests(unittest.TestCase):
             client.tables["companies"][0]["id"],
         )
         self.assertEqual(client.tables["company_reports"][0]["domain"], "example.com")
+
+    def test_remote_storage_metadata_is_stored_and_fetched(self):
+        report = _sample_report()
+        report["storage"] = {
+            "bunny": {
+                "status": "completed",
+                "bucket": "companyintel",
+                "prefix": "",
+                "s3_prefix": "data/example.com/",
+                "total_files": 12,
+                "uploaded": 10,
+                "unchanged": 2,
+                "bytes_total": 123456,
+            }
+        }
+        client = _FakeClient()
+        result = save_report_to_supabase(report, client=client)
+        self.assertEqual(result["status"], "saved")
+        row = client.tables["company_reports"][0]
+        self.assertEqual(row["s3_bucket"], "companyintel")
+        self.assertEqual(row["s3_prefix"], "data/example.com/")
+        self.assertEqual(row["artifact_count"], 12)
+        self.assertEqual(row["artifact_bytes"], 123456)
+        self.assertEqual(row["summary"]["s3_bucket"], "companyintel")
+        self.assertEqual(row["summary"]["s3_prefix"], "data/example.com/")
+        latest = get_latest_report_row("example.com", client=client)
+        self.assertEqual(latest["domain"], "example.com")
+        fetched = fetch_latest_report("example.com", client=client)
+        self.assertEqual(fetched["domain"], "example.com")
 
     def test_save_report_skips_without_configuration(self):
         with patch.dict(

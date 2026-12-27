@@ -195,6 +195,28 @@ def _stack_changes(igaming: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     }
 
 
+def _remote_storage_fields(report: Dict[str, Any]) -> Dict[str, Any]:
+    bunny = _as_dict(_as_dict(report.get("storage")).get("bunny"))
+    artifact_count = bunny.get("total_files")
+    if artifact_count is None and (
+        bunny.get("uploaded") is not None or bunny.get("unchanged") is not None
+    ):
+        artifact_count = int(bunny.get("uploaded") or 0) + int(bunny.get("unchanged") or 0)
+    artifact_bytes = bunny.get("bytes_total")
+    if artifact_bytes is None:
+        artifact_bytes = bunny.get("bytes_uploaded")
+    return {
+        "s3_bucket": bunny.get("bucket"),
+        "s3_prefix": bunny.get("s3_prefix") or bunny.get("domain_prefix"),
+        "artifact_count": artifact_count,
+        "artifact_bytes": artifact_bytes,
+        "bunny_status": bunny.get("status"),
+        "bunny_uploaded": bunny.get("uploaded"),
+        "bunny_unchanged": bunny.get("unchanged"),
+        "bunny_prefix": bunny.get("prefix"),
+    }
+
+
 def build_report_summary(report: Dict[str, Any]) -> Dict[str, Any]:
     """Build compact, queryable summary columns from a final report."""
     tech = _as_dict(report.get("tech_stack"))
@@ -211,6 +233,7 @@ def build_report_summary(report: Dict[str, Any]) -> Dict[str, Any]:
     providers = provider_resolution.get("providers")
     provider_names = sorted(providers.keys()) if isinstance(providers, dict) else []
     igaming_summary = _as_dict(igaming.get("provider_summary"))
+    remote = _remote_storage_fields(report)
     return {
         "schema": SCHEMA,
         "company_name": entity.get("company_name"),
@@ -229,6 +252,7 @@ def build_report_summary(report: Dict[str, Any]) -> Dict[str, Any]:
         "readiness_status": readiness.get("status"),
         "readiness_ready": readiness.get("ready") if isinstance(readiness.get("ready"), bool) else None,
         "analyzers_run": list(_as_dict(report.get("metadata")).get("analyzers_run") or []),
+        **remote,
     }
 
 
@@ -266,6 +290,7 @@ def build_report_records(
     primary = _as_dict(_as_dict(report.get("entity_resolution")).get("primary_entity"))
     ready = readiness.get("ready") if isinstance(readiness.get("ready"), bool) else None
     safe_report = _json_safe(report)
+    remote = _remote_storage_fields(report)
 
     company_row = {
         "domain": domain,
@@ -289,6 +314,10 @@ def build_report_records(
         "report": safe_report,
         "report_sha256": _report_sha256(safe_report),
         "source_path": str(source_path) if source_path is not None else None,
+        "s3_bucket": remote.get("s3_bucket"),
+        "s3_prefix": remote.get("s3_prefix"),
+        "artifact_count": remote.get("artifact_count"),
+        "artifact_bytes": remote.get("artifact_bytes"),
         "updated_at": now,
     }
     return company_row, report_row
@@ -297,6 +326,9 @@ def build_report_records(
 # ---------------------------------------------------------------------------
 # Persistence
 # ---------------------------------------------------------------------------
+
+
+REMOTE_METADATA_COLUMNS = ("s3_bucket", "s3_prefix", "artifact_count", "artifact_bytes")
 
 
 def _response_data(response: Any) -> List[Dict[str, Any]]:
@@ -380,11 +412,29 @@ def save_report_to_supabase(
             }
 
         report_row["company_id"] = company_id
-        report_response = (
-            client.table(REPORTS_TABLE)
-            .upsert(report_row, on_conflict="domain,generated_at")
-            .execute()
-        )
+        try:
+            report_response = (
+                client.table(REPORTS_TABLE)
+                .upsert(report_row, on_conflict="domain,generated_at")
+                .execute()
+            )
+        except Exception as exc:  # noqa: BLE001 - tolerate older schema without S3 columns
+            message = str(exc).lower()
+            if any(column in message for column in REMOTE_METADATA_COLUMNS) and (
+                "column" in message or "schema" in message or "pgrst204" in message
+            ):
+                fallback_row = {
+                    key: value
+                    for key, value in report_row.items()
+                    if key not in REMOTE_METADATA_COLUMNS
+                }
+                report_response = (
+                    client.table(REPORTS_TABLE)
+                    .upsert(fallback_row, on_conflict="domain,generated_at")
+                    .execute()
+                )
+            else:
+                raise
         report_rows = _response_data(report_response)
         report_id = report_rows[0].get("id") if report_rows else None
         return {
@@ -403,6 +453,49 @@ def save_report_to_supabase(
             "domain": domain,
             "error": f"{type(exc).__name__}: {exc}",
         }
+
+
+# ---------------------------------------------------------------------------
+# Read helpers
+# ---------------------------------------------------------------------------
+
+
+def get_latest_report_row(
+    domain: str,
+    *,
+    client: Any = None,
+) -> Optional[Dict[str, Any]]:
+    """Return the newest ``company_reports`` row for a domain."""
+    clean_domain = _clean_domain(domain)
+    if not clean_domain:
+        return None
+    if client is None:
+        url, key = get_supabase_credentials()
+        if not url or not key:
+            raise RuntimeError(
+                "Supabase is not configured: set SUPABASE_URL and "
+                "SUPABASE_PUBLISHABLE_KEY"
+            )
+        client = get_supabase_client()
+    response = (
+        client.table(REPORTS_TABLE)
+        .select("*")
+        .eq("domain", clean_domain)
+        .order("generated_at", desc=True)
+        .limit(1)
+        .execute()
+    )
+    rows = _response_data(response)
+    return rows[0] if rows else None
+
+
+def fetch_latest_report(domain: str, *, client: Any = None) -> Optional[Dict[str, Any]]:
+    """Return the full report JSON stored in the newest Supabase row."""
+    row = get_latest_report_row(domain, client=client)
+    if not row:
+        return None
+    report = row.get("report")
+    return report if isinstance(report, dict) else None
 
 
 # ---------------------------------------------------------------------------
@@ -569,6 +662,16 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Maximum number of reports to process in --sync mode",
     )
+    parser.add_argument(
+        "--fetch-domain",
+        default=None,
+        help="Read the newest stored report for this domain from Supabase",
+    )
+    parser.add_argument(
+        "--output",
+        default=None,
+        help="Write fetched report JSON to this path (with --fetch-domain)",
+    )
     return parser
 
 
@@ -579,6 +682,49 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     parser = _build_parser()
     args = parser.parse_args(argv)
+
+    if args.fetch_domain:
+        try:
+            row = get_latest_report_row(args.fetch_domain)
+        except Exception as exc:  # noqa: BLE001
+            print(json.dumps({
+                "schema": SCHEMA,
+                "status": "error",
+                "reason": "fetch_failed",
+                "error": f"{type(exc).__name__}: {exc}",
+            }, indent=2, default=str))
+            return 1
+        if not row:
+            print(json.dumps({
+                "schema": SCHEMA,
+                "status": "not_found",
+                "domain": _clean_domain(args.fetch_domain),
+            }, indent=2, default=str))
+            return 1
+        report = row.get("report") if isinstance(row.get("report"), dict) else {}
+        if args.output:
+            out = Path(args.output)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
+            payload = {
+                "schema": SCHEMA,
+                "status": "fetched",
+                "domain": row.get("domain"),
+                "generated_at": row.get("generated_at"),
+                "report_id": row.get("id"),
+                "output": str(out),
+            }
+        else:
+            payload = {
+                key: value
+                for key, value in row.items()
+                if key != "report"
+            }
+            payload["schema"] = SCHEMA
+            payload["status"] = "fetched"
+            payload["report_available"] = bool(report)
+        print(json.dumps(payload, indent=2, default=str))
+        return 0
 
     if args.report:
         paths = [Path(item) for item in args.report]

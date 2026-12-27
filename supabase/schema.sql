@@ -38,10 +38,19 @@ create table if not exists public.company_reports (
   report jsonb not null,
   report_sha256 text,
   source_path text,
+  s3_bucket text,
+  s3_prefix text,
+  artifact_count integer,
+  artifact_bytes bigint,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (domain, generated_at)
 );
+
+alter table public.company_reports add column if not exists s3_bucket text;
+alter table public.company_reports add column if not exists s3_prefix text;
+alter table public.company_reports add column if not exists artifact_count integer;
+alter table public.company_reports add column if not exists artifact_bytes bigint;
 
 create index if not exists company_reports_domain_generated_at_idx
   on public.company_reports (domain, generated_at desc);

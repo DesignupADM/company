@@ -19,6 +19,9 @@ Typical usage:
 """
 import json
 import logging
+import os
+import shutil
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -54,7 +57,12 @@ from Intelligence.enrichment_planner import build_enrichment_plan
 from Intelligence.scope_discovery import build_scope_plan
 from Intelligence.regulatory.routing import build_regulatory_plan
 from Intelligence.supabase_store import save_report_to_supabase
-from Intelligence.bunny_storage import PROJECT_ROOT, upload_file, upload_paths
+from Intelligence.bunny_storage import (
+    PROJECT_ROOT,
+    hydrate_domain,
+    upload_file,
+    upload_paths,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +101,10 @@ def run_pipeline(
     supabase_client: Optional[Any] = None,
     upload_to_bunny: bool = False,
     bunny_client: Optional[Any] = None,
+    ephemeral_workspace: bool = False,
+    hydrate_from_bunny: bool = False,
+    cleanup_local: bool = False,
+    work_root: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Run the full pipeline for a single company/domain.
 
@@ -127,6 +139,16 @@ def run_pipeline(
             configuration is recorded as ``skipped`` and does not fail the
             pipeline.
         bunny_client: Optional injected boto3 S3 client for Bunny Storage.
+        ephemeral_workspace: If True and raw_dir is not supplied, create a
+            temporary working workspace instead of writing under local
+            ``data/``. Keys still map to ``data/<domain>/...`` in Bunny.
+        hydrate_from_bunny: If True and Scrapy is skipped, download the
+            domain's existing ``data/<domain>/`` artifacts from Bunny into the
+            workspace before analysis.
+        cleanup_local: If True, remove the workspace/local raw and analysis
+            directories after both Bunny upload and Supabase save succeed.
+        work_root: Optional base directory for ephemeral workspaces (defaults
+            to ``$COMPANY_INTELLIGENCE_WORK_ROOT`` or ``/tmp/opencode``).
 
     Returns:
         The final combined report dict (same as final_report.json contents).
@@ -134,13 +156,34 @@ def run_pipeline(
     if analyzers is None:
         analyzers = DEFAULT_ANALYZERS
 
-    # Resolve raw_dir
+    # Resolve raw_dir / optional ephemeral workspace.
+    ephemeral_root: Optional[Path] = None
     if raw_dir is None:
-        raw_dir = Path(f"data/{domain}/raw")
+        if ephemeral_workspace:
+            base = Path(
+                work_root
+                or os.environ.get("COMPANY_INTELLIGENCE_WORK_ROOT")
+                or "/tmp/opencode"
+            )
+            base.mkdir(parents=True, exist_ok=True)
+            ephemeral_root = Path(
+                tempfile.mkdtemp(prefix=f"company-intelligence-{domain}-", dir=base)
+            )
+            raw_dir = ephemeral_root / "data" / domain / "raw"
+        else:
+            raw_dir = Path(f"data/{domain}/raw")
     raw_dir = raw_dir.resolve()
 
     # Resolve analysis_dir (sibling of raw_dir by default)
     analysis_dir = (Path(analysis_dir) if analysis_dir is not None else raw_dir.parent / "analysis").resolve()
+
+    bunny_key_root = PROJECT_ROOT
+    if (
+        raw_dir.parent == analysis_dir.parent
+        and raw_dir.parent.parent.name == "data"
+        and len(raw_dir.parents) >= 3
+    ):
+        bunny_key_root = raw_dir.parents[2]
 
     logger.info("=== Pipeline run: %s / %s ===", company_name, domain)
     logger.info("  raw_dir: %s", raw_dir)
@@ -148,6 +191,24 @@ def run_pipeline(
     logger.info("  enabled analyzers: %s", analyzers)
 
     failed_stages = set()
+    hydration_result: Optional[Dict[str, Any]] = None
+    # Stage 0: Optionally hydrate existing remote artifacts for re-analysis.
+    if hydrate_from_bunny and not run_scrapy_first:
+        logger.info("Stage 0: Hydrating domain artifacts from Bunny Storage...")
+        hydration_result = hydrate_domain(
+            domain,
+            bunny_key_root,
+            client=bunny_client,
+            overwrite=True,
+        )
+        logger.info(
+            "Hydration status: %s (downloaded=%s skipped=%s errors=%s)",
+            hydration_result.get("status"),
+            hydration_result.get("downloaded"),
+            hydration_result.get("skipped"),
+            hydration_result.get("error"),
+        )
+
     # Stage 1 & 2: Ensure directories and optionally run Scrapy
     if run_scrapy_first:
         logger.info("Stage 1-2: Running Scrapy collection...")
@@ -519,6 +580,8 @@ def run_pipeline(
         output_path=analysis_dir / "final_report.json",
         failed_stages=failed_stages,
     )
+    if hydration_result is not None:
+        final_report.setdefault("storage", {})["hydrate"] = hydration_result
 
     # Stage 5: DeepSeek AI summary from derived report only (no raw HTML/HAR).
     if run_ai_analysis:
@@ -540,9 +603,39 @@ def run_pipeline(
             ai_metadata.get("reason"),
         )
 
-    # Stage 6: Persist derived report to Supabase (optional, non-fatal).
+    bunny_result: Optional[Dict[str, Any]] = None
+    storage_result: Optional[Dict[str, Any]] = None
+
+    # Stage 6: Upload generated raw + analysis files to Bunny Storage (optional, non-fatal).
+    if upload_to_bunny:
+        logger.info("Stage 6: Uploading generated files to Bunny Storage...")
+        bunny_targets = [path for path in (raw_dir, analysis_dir) if path.exists()]
+        bunny_result = upload_paths(
+            bunny_targets,
+            key_root=bunny_key_root,
+            client=bunny_client,
+            collect_results=False,
+        )
+        env_prefix = str(bunny_result.get("prefix") or "").strip("/")
+        logical_prefix = f"data/{domain}/"
+        bunny_result["s3_prefix"] = (
+            f"{env_prefix}/{logical_prefix}" if env_prefix else logical_prefix
+        )
+        final_report.setdefault("storage", {})["bunny"] = bunny_result
+        analysis_dir.mkdir(parents=True, exist_ok=True)
+        with open(analysis_dir / "final_report.json", "w", encoding="utf-8") as f:
+            json.dump(final_report, f, indent=2, default=str)
+        logger.info(
+            "Bunny storage status: %s (uploaded=%s unchanged=%s errors=%s)",
+            bunny_result.get("status"),
+            bunny_result.get("uploaded"),
+            bunny_result.get("unchanged"),
+            bunny_result.get("error"),
+        )
+
+    # Stage 7: Persist derived report + S3 metadata to Supabase (optional, non-fatal).
     if save_to_supabase:
-        logger.info("Stage 6: Saving report to Supabase...")
+        logger.info("Stage 7: Saving report to Supabase...")
         storage_result = save_report_to_supabase(
             final_report,
             company_name=company_name,
@@ -560,41 +653,56 @@ def run_pipeline(
             storage_result.get("reason"),
         )
 
-    # Stage 7: Upload generated raw + analysis files to Bunny Storage (optional, non-fatal).
-    if upload_to_bunny:
-        logger.info("Stage 7: Uploading generated files to Bunny Storage...")
-        bunny_key_root = PROJECT_ROOT
-        if (
-            raw_dir.parent == analysis_dir.parent
-            and raw_dir.parent.parent.name == "data"
-            and len(raw_dir.parents) >= 3
-        ):
-            bunny_key_root = raw_dir.parents[2]
-        bunny_targets = [path for path in (raw_dir, analysis_dir) if path.exists()]
-        bunny_result = upload_paths(
-            bunny_targets,
+    # Stage 8: Upload the final report again so S3 carries storage status from both backends.
+    if (
+        upload_to_bunny
+        and bunny_result is not None
+        and bunny_result.get("status") in {"completed", "partial"}
+    ):
+        result_final = upload_file(
+            analysis_dir / "final_report.json",
             key_root=bunny_key_root,
+            bucket=bunny_result.get("bucket"),
             client=bunny_client,
-            collect_results=False,
+            force=True,
         )
-        final_report.setdefault("storage", {})["bunny"] = bunny_result
-        analysis_dir.mkdir(parents=True, exist_ok=True)
-        with open(analysis_dir / "final_report.json", "w", encoding="utf-8") as f:
-            json.dump(final_report, f, indent=2, default=str)
-        if bunny_result.get("status") in {"completed", "partial"}:
-            upload_file(
-                analysis_dir / "final_report.json",
-                key_root=bunny_key_root,
-                bucket=bunny_result.get("bucket"),
-                client=bunny_client,
+        logger.info("Final report upload status: %s", result_final.get("status"))
+
+    # Stage 9: Remove local raw/analysis only when remote persistence fully succeeded.
+    cleanup_status = None
+    if cleanup_local:
+        remote_ok = (
+            upload_to_bunny
+            and bunny_result is not None
+            and bunny_result.get("status") == "completed"
+            and (
+                not save_to_supabase
+                or (storage_result is not None and storage_result.get("status") == "saved")
             )
-        logger.info(
-            "Bunny storage status: %s (uploaded=%s unchanged=%s errors=%s)",
-            bunny_result.get("status"),
-            bunny_result.get("uploaded"),
-            bunny_result.get("unchanged"),
-            bunny_result.get("error"),
         )
+        if remote_ok:
+            removed = []
+            targets = [raw_dir, analysis_dir]
+            if ephemeral_root is not None:
+                targets.append(ephemeral_root)
+            for target in targets:
+                try:
+                    resolved = Path(target).resolve()
+                    if resolved in {Path("/"), PROJECT_ROOT.resolve()} or len(resolved.parts) < 4:
+                        continue
+                    if resolved.exists():
+                        shutil.rmtree(resolved, ignore_errors=True)
+                    if not resolved.exists():
+                        removed.append(str(resolved))
+                except OSError:
+                    continue
+            cleanup_status = {"status": "removed", "paths": removed}
+            logger.info("Local workspace cleanup removed %d paths", len(removed))
+        else:
+            cleanup_status = {"status": "kept", "reason": "remote_persistence_incomplete"}
+            logger.warning("Keeping local files because remote persistence did not fully succeed")
+    if cleanup_status is not None:
+        logger.info("Local cleanup status: %s", cleanup_status.get("status"))
 
     logger.info("Report readiness: %s", final_report["readiness"])
     igaming = final_report.get("igaming_stack", {})
@@ -696,6 +804,21 @@ if __name__ == "__main__":
         action="store_true",
         help="Do not upload generated files to Bunny Storage",
     )
+    parser.add_argument(
+        "--local-data",
+        action="store_true",
+        help="Use local data/ instead of an ephemeral temporary workspace",
+    )
+    parser.add_argument(
+        "--keep-local",
+        action="store_true",
+        help="Keep the local workspace after successful remote persistence",
+    )
+    parser.add_argument(
+        "--no-hydrate",
+        action="store_true",
+        help="Do not hydrate raw/analysis artifacts from Bunny when using --no-scrapy",
+    )
     args = parser.parse_args()
 
     result = run_pipeline(
@@ -712,6 +835,9 @@ if __name__ == "__main__":
         collect_supplier_research=not args.no_supplier_research,
         save_to_supabase=not args.no_supabase,
         upload_to_bunny=not args.no_bunny,
+        ephemeral_workspace=not args.local_data and not args.raw_dir,
+        hydrate_from_bunny=not args.no_scrapy and not args.no_hydrate,
+        cleanup_local=not args.keep_local,
     )
 
     print(json.dumps(result, indent=2))
