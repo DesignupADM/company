@@ -16,6 +16,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List
 
+from Intelligence.readiness import assess_readiness
+
 logger = logging.getLogger(__name__)
 
 
@@ -23,6 +25,8 @@ def build_final_report(
     domain: str,
     analyzer_results: Dict[str, Dict[str, Any]],
     output_path: Path,
+    *,
+    failed_stages=(),
 ) -> Dict[str, Any]:
     """Merge analyzer outputs into a single final report dict.
 
@@ -31,6 +35,7 @@ def build_final_report(
         analyzer_results: Dict mapping analyzer name -> analyzer output dict.
             Expected keys: "tech_stack", "dns_infra", "seo_content".
         output_path: Path to write the final_report.json.
+        failed_stages: Collection or analysis failures handled by fallback code.
 
     Returns:
         The combined report dict written to output_path.
@@ -123,6 +128,8 @@ def build_final_report(
 
     if "ai_analysis" in analyzer_results:
         report["ai_analysis"] = analyzer_results["ai_analysis"]
+
+    report["readiness"] = assess_readiness(analyzer_results, failed_stages)
 
     # Write the report
     output_path.parent.mkdir(parents=True, exist_ok=True)

@@ -38,6 +38,31 @@ class ScopeDiscoveryTests(unittest.TestCase):
         self.assertTrue(any(row["subkind"] == "privacy" for row in links["terms"]))
         self.assertTrue(any(row["subkind"] == "live_dealer" for row in links["casino"]))
 
+    def test_nested_loyalty_is_targeted_once_and_recognized_after_capture(self):
+        from Intelligence.analyzers.igaming_stack import _infer_scope
+        from Intelligence.evidence_normalizer import infer_scope
+
+        url = "https://example.com/promotions/poker/loyalty-club"
+        (self.raw / "network_example.com.html").write_text(
+            '<a href="/promotions">Promotions</a><a href="/promotions/poker">Poker</a>'
+            '<a href="/promotions/poker/loyalty-club"></a>'
+            '<a href="/login/loyalty">Private</a>'
+        )
+        captures = [{"scope": "promotions", "page_url": "https://example.com/promotions"}]
+        captures.append({"scope": "promotions", "page_url": "https://example.com/promotions/poker"})
+        evidence = {"captures": captures}
+        plan = build_scope_plan("example.com", self.raw, {}, normalized_evidence=evidence)
+        targets = plan["pass_b"]["targets"]
+        self.assertEqual([(t["url"], t["scope"]) for t in targets], [(url, "loyalty")])
+        self.assertEqual(targets[0]["page_priority"], 6)
+        stem = "example.com__promotions_poker_loyalty_club_abcdef12"
+        self.assertEqual(_infer_scope(stem, "example.com"), "loyalty")
+        self.assertEqual(infer_scope(url, stem), "loyalty")
+        self.assertEqual(infer_scope("", stem), "loyalty")
+        captures.append({"scope": "loyalty", "page_url": url})
+        refreshed = build_scope_plan("example.com", self.raw, {}, normalized_evidence=evidence)
+        self.assertFalse(refreshed["pass_b"]["needs_collection"])
+
     def test_builds_pass_b_targets_only_for_missing_intelligence(self):
         results = {
             "igaming_stack": {

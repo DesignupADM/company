@@ -23,6 +23,9 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlsplit
 
+from Intelligence.claim_validation import validate_claims
+from Intelligence.readiness import assess_readiness
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_API_BASE = "https://api.deepseek.com"
@@ -67,10 +70,13 @@ Rules:
   excluded_research_claims to the researched operator; explicitly note when
   unrelated same-name claims were quarantined. Do not present former or
   transitioning people as current decision-makers.
+- Use market_operators for jurisdiction-specific domain holders. Name the
+  jurisdiction explicitly. Never extrapolate one market's holder to all markets.
+  Keep researched_entity distinct and disclose conflicting candidates.
 - Group official permits by licence holder and present the website operator's
   permits first. Never merge permits from different companies into one
   unlabelled list. Regulatory enforcement/settlement entries in
-  entity_resolution.enforcement_actions are third-party cited claims: when that
+  entity_resolution.enforcement_actions are claims unless marked enforcement_action_confirmed. When that
   list is non-empty, always surface the date, amount, findings and attributed
   companies as a red flag in COMPANY SNAPSHOT (never write "no enforcement
   actions recorded"), and never attribute them to the website operator if it is
@@ -1209,6 +1215,8 @@ def _project_entity_resolution(entity: Any) -> Dict[str, Any]:
             "name": row.get("name"),
             "is_primary": bool(row.get("is_primary")),
             "role": row.get("role"),
+            "aliases": row.get("aliases", []),
+            "operator_markets": row.get("operator_markets", []),
             "relationship_to_website_operator": row.get("relationship_to_website_operator"),
             "jurisdictions": row.get("jurisdictions", []),
             "registration_numbers": row.get("registration_numbers", []),
@@ -1228,6 +1236,8 @@ def _project_entity_resolution(entity: Any) -> Dict[str, Any]:
             "status": row.get("status"),
             "holder_name": row.get("holder_name"),
             "holder_entity_id": row.get("holder_entity_id"),
+            "holder_match_basis": row.get("holder_match_basis"),
+            "holder_company_id": row.get("holder_company_id"),
             "source_url": row.get("source_url"),
             "evidence_state": row.get("evidence_state"),
             "verification_status": row.get("verification_status"),
@@ -1291,9 +1301,12 @@ def _project_entity_resolution(entity: Any) -> Dict[str, Any]:
         "schema": entity.get("schema"),
         "domain": entity.get("domain"),
         "company_name": entity.get("company_name"),
+        "market_operators": (entity.get("market_operators") or [])[:25],
+        "researched_entity": (entity.get("researched_entity") or {}).get("name"),
         "primary_entity": {
             "entity_id": primary.get("entity_id"),
             "name": primary.get("name"),
+            "aliases": primary.get("aliases", []),
             "jurisdictions": primary.get("jurisdictions", []),
             "registration_numbers": primary.get("registration_numbers", []),
             "operator_match_basis": primary.get("operator_match_basis"),
@@ -1512,20 +1525,45 @@ def build_short_summary(
     reg_numbers = [str(v) for v in (primary.get("registration_numbers") or []) if str(v).strip()]
     jurisdictions = [str(v) for v in (primary.get("jurisdictions") or []) if str(v).strip()]
     company_bits = [entity_name]
-    if primary.get("operator_match_basis") == "official_register_domain":
+    markets = entity.get("market_operators") or []
+    market_lines = []
+    market_holders = set()
+    for market in markets:
+        label = market["jurisdiction"]
+        if market.get("status") == "matched":
+            market_holders.add(market["holder_name"])
+            market_lines.append(f"Registered domain holder ({label}): {market['holder_name']}")
+        else:
+            candidates = ", ".join(market.get("candidates") or [])
+            market_lines.append(f"Operator unresolved ({label}): {candidates}")
+    if markets:
+        if primary.get("website_operator"):
+            company_bits.append("registered domain holder in listed markets")
+        elif primary.get("operator_match_basis") == "conflicting_domain_holders":
+            company_bits.append("website operator unresolved (conflicting register holders)")
+        else:
+            company_bits.append("researched company")
+    elif primary.get("operator_match_basis") == "operator_disclosure":
+        company_bits.append("self-reported legal name, operator unverified")
+    elif primary.get("operator_match_basis") == "official_register_domain":
         company_bits.append("website operator / official register domain licence holder")
+    elif primary.get("operator_match_basis") == "conflicting_domain_holders":
+        company_bits.append("website operator unresolved (conflicting register holders)")
     elif primary.get("website_operator"):
         company_bits.append("website operator")
     if jurisdictions:
         company_bits.append("jurisdiction: " + ", ".join(jurisdictions))
     if reg_numbers:
         company_bits.append("registration/ID: " + "; ".join(reg_numbers[:3]))
-    if primary.get("entity_match_confidence"):
+    if primary.get("review_required") or not primary.get("website_operator"):
+        if primary.get("operator_match_basis") not in {"operator_disclosure", "conflicting_domain_holders"}:
+            company_bits.append("operator identity needs review")
+    elif primary.get("entity_match_confidence"):
         company_bits.append("match confidence: " + str(primary.get("entity_match_confidence")))
     company_line = "Company: " + "; ".join(company_bits)
 
     # Group official permits by holder, website operator first.
-    permit_groups: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    permit_groups: Dict[str, Dict[tuple, Dict[str, Any]]] = {}
     regulatory = report.get("regulatory") if isinstance(report.get("regulatory"), dict) else {}
     official_records = [
         row for row in (regulatory.get("records") or [])
@@ -1542,7 +1580,8 @@ def build_short_summary(
         holder = str(row.get("holder_name") or "Unmatched holder").strip() or "Unmatched holder"
         number = str(row.get("license_number") or "no-number").strip() or "no-number"
         license_type = str(row.get("license_type") or "").strip()
-        group_key = f"{number}|{license_type}"
+        # Do not hide disagreeing register statuses under the first activity.
+        group_key = (number, license_type, row.get("source_id"), row.get("status"))
         if holder not in permit_groups:
             permit_groups[holder] = {}
         entry = permit_groups[holder].setdefault(
@@ -1559,13 +1598,15 @@ def build_short_summary(
     permit_lines: List[str] = []
     ordered_holders = sorted(
         permit_groups,
-        key=lambda name: (0 if name == entity_name else 1, name.casefold()),
+        key=lambda name: (0 if name in market_holders or name == entity_name else 1, name.casefold()),
     )
     for holder in ordered_holders:
         permits = []
         for entry in permit_groups[holder].values():
             row = entry["row"]
             number = entry["number"]
+            if row.get("review_required"):
+                number += " (current status requires review)"
             metadata = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
             permit_type = str(metadata.get("permit_class_english") or "").strip()
             if not permit_type:
@@ -1597,12 +1638,19 @@ def build_short_summary(
             if row.get("status"):
                 parts.append("status: " + str(row.get("status")))
             permits.append(" — ".join([parts[0], ", ".join(parts[1:])]))
-        # Attach legal entity registration number(s) where known.
+        # Only display a cross-script name when the register match binds it.
+        linked_ids = {
+            match["holder_entity_id"] for match in entity.get("regulatory_matches") or []
+            if match.get("holder_match_basis") == "georgian_company_id_and_explicit_alias"
+            and match.get("holder_name") == holder and match.get("holder_entity_id")
+            and match.get("verification_status") == "official_register_match"
+        }
         holder_entity = next(
             (
                 row for row in (entity.get("entities") or [])
                 if isinstance(row, dict)
-                and str(row.get("name") or "").strip().casefold() == holder.casefold()
+                and (str(row.get("name") or "").strip().casefold() == holder.casefold()
+                     or linked_ids == {row.get("entity_id")})
             ),
             None,
         )
@@ -1611,9 +1659,11 @@ def build_short_summary(
             if str(item).strip()
         ]
         holder_label = holder
+        if holder_entity and holder_entity.get("entity_id") in linked_ids and holder_entity.get("name") != holder:
+            holder_label = f"{holder_entity['name']} ({holder})"
         if holder_ids:
             holder_label += " [" + "; ".join(holder_ids[:2]) + "]"
-        holder_suffix = " (website operator)" if holder == entity_name else ""
+        holder_suffix = " (website operator)" if not markets and holder == entity_name and primary.get("website_operator") else ""
         permit_lines.append(
             f"Permits: {holder_label}{holder_suffix}: " + "; ".join(permits[:12])
         )
@@ -1638,9 +1688,12 @@ def build_short_summary(
             bits.append(findings)
         if attributed:
             bits.append("attributed to " + ", ".join(attributed))
-            if entity_name and entity_name not in attributed:
+            if entity_name and primary.get("website_operator") and entity_name not in attributed:
                 bits.append(f"not attributed to website operator {entity_name}")
-        bits.append("cited external claim, verify against regulator")
+        if action.get("verification_status") == "enforcement_action_confirmed":
+            bits.append("confirmed by regulator " + action["source_url"])
+        else:
+            bits.append("cited external claim, verify against regulator")
         action_lines.append("Regulatory action: " + "; ".join(bits) + ".")
 
     contextual = report.get("contextual_evidence") if isinstance(report.get("contextual_evidence"), dict) else {}
@@ -1648,7 +1701,7 @@ def build_short_summary(
     terms_line = "Terms page: not checked or not captured."
     if terms.get("pages_checked"):
         ids = [str(v) for v in (terms.get("company_ids") or [])]
-        primary_ids = set(re.findall(r"\b\d{9}\b", " ".join(reg_numbers)))
+        primary_ids = set(re.findall(r"\b[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*\b", " ".join(reg_numbers)))
         matched_ids = sorted(primary_ids & set(ids))
         mentions = [str(v) for v in (terms.get("legal_entity_mentions") or [])][:3]
         latin_mentions = [str(v) for v in (terms.get("latin_legal_entity_mentions") or [])][:3]
@@ -1659,7 +1712,9 @@ def build_short_summary(
         elif ids:
             details.append("company IDs observed: " + ", ".join(ids[:5]))
         else:
-            details.append("no 9-digit company ID found")
+            details.append("no labelled company ID found")
+        if terms.get("tax_ids"):
+            details.append("tax IDs observed: " + ", ".join(terms["tax_ids"]))
         if mentions or latin_mentions:
             details.append(
                 "legal entity wording: " + ", ".join((mentions + latin_mentions)[:5])
@@ -1674,6 +1729,16 @@ def build_short_summary(
         if permit_refs:
             details.append("permit references: " + ", ".join(permit_refs))
         terms_line = "Terms page: " + "; ".join(details) + "."
+    disclosures = contextual.get("operator_disclosures") or []
+    if disclosures:
+        terms_line += " Separate site disclosure: " + ", ".join(sorted({
+            f"{item['name']} ({item['registration_number']})" for item in disclosures
+        })) + "."
+    countries = {signal.get("country") for capture in (report.get("igaming_stack") or {}).get("captures", [])
+                 for signal in capture.get("restriction_signals", [])
+                 if signal.get("type") == "geo_blocked_header" and signal.get("country")}
+    if countries:
+        terms_line += " Geographic access block observed in " + ", ".join(sorted(countries)) + "."
 
     igaming = report.get("igaming_stack") if isinstance(report.get("igaming_stack"), dict) else {}
     sports_leads = []
@@ -1740,14 +1805,19 @@ def build_short_summary(
 
     operator_studios = []
     technical_studios = []
+    catalogue_studios = []
     for name, row in provider_rows.items():
-        if not isinstance(row, dict) or row.get("kind") != "game_supplier":
+        if not isinstance(row, dict) or (row.get("kind") != "game_supplier" and "game_content" not in (row.get("roles") or [])):
             continue
         if row.get("operator_listing_status") == "listed_by_operator_not_technically_confirmed":
             operator_studios.append(name)
         if row.get("relationship_stages", {}).get("technical_delivery") == "observed":
             technical_studios.append(name)
+        elif name not in operator_studios and row.get("relationship_stages", {}).get("catalogue_observation") == "observed":
+            catalogue_studios.append(name)
     studio_parts = []
+    if catalogue_studios:
+        studio_parts.append("catalogue mentions: " + ", ".join(sorted(catalogue_studios)))
     if operator_studios:
         studio_parts.append(
             "listed by operator, not technically confirmed: "
@@ -1760,7 +1830,12 @@ def build_short_summary(
     studios_line = "Game studios: " + ("; ".join(studio_parts) if studio_parts else "none resolved")
 
     tools = []
+    libraries = {"angular", "bootstrap", "font awesome", "gsap", "jquery", "lenis", "lodash",
+                 "module federation", "nextjs", "ngrx", "react", "rtk query", "showdown",
+                 "splide", "sveltekit", "vue.js", "web vitals", "detectincognitojs"}
     for name, row in provider_rows.items():
+        if name.casefold() in libraries or re.search(r"gambling commission|gaming authority", name, re.I):
+            continue
         if not isinstance(row, dict):
             continue
         if row.get("kind") != "technology_provider":
@@ -1796,7 +1871,9 @@ def build_short_summary(
                 + (" (" + ", ".join(str(p) for p in row.get("robots_disallowed_paths") or []) + ")" if row.get("robots_disallowed_paths") else "")
             )
         elif row.get("status") == "not_found":
-            unknowns.append(f"{row.get('label') or row.get('category')} page not found")
+            scope = row.get("scope")
+            suffix = f" (other {scope} pages captured)" if scope in (coverage.get("complete_scopes") or []) else ""
+            unknowns.append(f"{row.get('label') or row.get('category')} page not found" + suffix)
     if any(
         "payment" in str(item).casefold()
         for item in unknowns
@@ -1817,6 +1894,7 @@ def build_short_summary(
     lines = [
         "SHORT SUMMARY",
         company_line,
+        *market_lines,
         *permit_lines,
         *action_lines,
         terms_line,
@@ -1960,6 +2038,19 @@ def run_ai_summary(
             if not text.strip():
                 raise RuntimeError("provider_response_invalid")
             short_summary = build_short_summary(report, company_name=company_name)
+            validation = validate_claims(text, report)
+            metadata["claim_validation"] = validation
+            if "readiness" in report:
+                check = assess_readiness(
+                    {**report, "ai_analysis": {**metadata, "status": "completed"}},
+                    report["readiness"]["failed_stages"],
+                )
+                notice = "Report readiness is " + check["status"].replace("_", " ")
+                if check["reasons"]:
+                    notice += ". " + ". ".join(check["reasons"])
+                short_summary = short_summary.replace("SHORT SUMMARY\n", "SHORT SUMMARY\n" + notice + ".\n", 1)
+            if validation["findings"]:
+                short_summary += "AI narrative requires review. See claim_validation in ai_analysis.json.\n"
             output_path = analysis_dir / OUTPUT_FILENAME
             output_path.write_text(short_summary + "\n" + text, encoding="utf-8")
             metadata.update({

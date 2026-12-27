@@ -114,6 +114,8 @@ def parse_ukgc_zip(
     }
     domains_by_account: Dict[str, List[str]] = {}
     for row in domains:
+        if str(row.get("Status") or "").strip().casefold() != "active":
+            continue
         account = str(row.get("Account Number") or "").strip()
         value = normalize_domain(row.get("Domain Name"))
         if account and value:

@@ -1,0 +1,40 @@
+name: Regression checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      COMPANY_SCRAPERS_DISABLE_DOTENV: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            company_scrapers/requirements.txt
+            Promofy-Stack-Kit/requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install -r company_scrapers/requirements.txt -r Promofy-Stack-Kit/requirements.txt
+          python -m pip check
+          python -m playwright install --with-deps chromium
+      - name: Intelligence and synthetic benchmark regression tests
+        run: python -m unittest discover -s Intelligence/tests
+      - name: Stack evidence
+        working-directory: Promofy-Stack-Kit
+        run: python -m unittest discover -s tests
+      - name: Crawler and browser fixtures
+        working-directory: company_scrapers
+        run: python -m unittest discover -s .

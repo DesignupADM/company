@@ -137,5 +137,35 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(reports["example.com"]["marker"], 1)
 
 
+class BenchmarkGuardTests(unittest.TestCase):
+    def test_missing_labels_cannot_pass_thresholds(self):
+        dataset = {"cases": [{"domain": "a"}], "targets": {"provider_precision_min": 0.9}}
+        result = evaluate_dataset(dataset, {"a": {"domain": "a"}})
+        self.assertIsNone(result["metrics"]["provider_precision"])
+        self.assertIsNone(result["metrics"]["evidence_reference_coverage"])
+        self.assertEqual(result["metrics"]["labelled_cases"], 0)
+        self.assertFalse(result["all_automated_targets_passed"])
+
+    def test_missing_reports_and_duplicate_cases(self):
+        case = {"domain": "a"}
+        self.assertFalse(evaluate_dataset({"cases": [case]}, {})["all_automated_targets_passed"])
+        with self.assertRaises(ValueError):
+            evaluate_dataset({"cases": [case, case]}, {})
+
+    def test_exact_holder_and_permit(self):
+        dataset = {"cases": [{"domain": "a", "expected_permit_holders": {"19-10/003": "შპს ერთი"}}],
+                   "targets": {"permit_holder_accuracy_min": 1}}
+        row = {"license_number": "19-10/003 (casino)", "holder_name": "შპს ერთი",
+               "holder_entity_id": "one", "verification_status": "official_register_match",
+               "source_url": "https://example.com/permit"}
+        reports = {"a": {"entity_resolution": {"licenses": [row]}}}
+        self.assertTrue(evaluate_dataset(dataset, reports)["all_automated_targets_passed"])
+        for change in ({"holder_name": "შპს ორი"}, {"license_number": "19-10/0034"},
+                       {"license_number": "19-10"}, {"verification_status": "unverified"},
+                       {"source_url": ""}, {"review_required": True}):
+            reports["a"]["entity_resolution"]["licenses"] = [{**row, **change}]
+            self.assertFalse(evaluate_dataset(dataset, reports)["all_automated_targets_passed"])
+
+
 if __name__ == "__main__":
     unittest.main()

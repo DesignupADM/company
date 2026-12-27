@@ -40,6 +40,7 @@ from Intelligence.runners.exa_runner import (
 )
 from Intelligence.runners.regulatory_runner import collect_regulatory
 from Intelligence.runners.scrapy_runner import run_scrapy
+from Intelligence.readiness import assess_readiness
 from Intelligence.report_builder import build_final_report
 from Intelligence.entity_resolution import build_entity_resolution
 from Intelligence.coverage import build_coverage
@@ -130,6 +131,7 @@ def run_pipeline(
     logger.info("  analysis_dir: %s", analysis_dir)
     logger.info("  enabled analyzers: %s", analyzers)
 
+    failed_stages = set()
     # Stage 1 & 2: Ensure directories and optionally run Scrapy
     if run_scrapy_first:
         logger.info("Stage 1-2: Running Scrapy collection...")
@@ -140,6 +142,7 @@ def run_pipeline(
             spider_name="company",
         )
         if not scrapy_result["success"]:
+            failed_stages.add("scrapy")
             logger.warning(
                 "Scrapy collection had issues: %s",
                 scrapy_result.get("message", "unknown error"),
@@ -180,6 +183,7 @@ def run_pipeline(
                 exa_collection.get("directions_requested"),
             )
         except Exception as exc:  # noqa: BLE001 - keep pipeline resilient
+            failed_stages.add("exa_collection")
             logger.warning("Exa research collection failed (%s)", type(exc).__name__)
 
     # Ensure raw_dir has something to analyze
@@ -213,6 +217,7 @@ def run_pipeline(
                 elif analyzer_name == "regulatory":
                     result = regulatory_analyze(raw_dir)
                 else:
+                    failed_stages.add(analyzer_name)
                     logger.warning("Unknown analyzer: %s, skipping", analyzer_name)
                     continue
                 analyzer_outputs[analyzer_name] = result
@@ -241,6 +246,7 @@ def run_pipeline(
         normalized_evidence = build_normalized_evidence(raw_dir, domain=domain)
         persist("evidence_normalized", normalized_evidence)
     except Exception as exc:  # noqa: BLE001
+        failed_stages.add("normalized_evidence")
         logger.warning("Evidence normalization failed (%s)", type(exc).__name__)
         normalized_evidence = {"schema": "evidence_normalized/1", "domain": domain, "records": [], "captures": []}
     analyzer_results["normalized_evidence"] = summarize_normalized_evidence(normalized_evidence)
@@ -263,6 +269,7 @@ def run_pipeline(
             domain, raw_dir, scope_assessment_results(), normalized_evidence=normalized_evidence
         )
     except Exception as exc:  # noqa: BLE001
+        failed_stages.add("scope_discovery")
         logger.warning("Scope discovery failed (%s)", type(exc).__name__)
         scope_plan = {"schema": "scope_discovery/1", "domain": domain, "pass_a": {}, "pass_b": {"needs_collection": False, "targets": []}, "summary": {}}
     if run_scrapy_first and two_pass_collection and (scope_plan.get("pass_b") or {}).get("targets"):
@@ -295,6 +302,8 @@ def run_pipeline(
             logger.warning("Pass B collection failed (%s)", type(exc).__name__)
             scope_plan["pass_b"]["collection_attempted"] = True
             scope_plan["pass_b"]["success"] = False
+        if not scope_plan["pass_b"]["success"]:
+            failed_stages.add("targeted_collection")
         # Refresh derived analysis from the enriched capture set.
         analyzer_results = run_analyzers_once()
         normalized_evidence = build_normalized_evidence(raw_dir, domain=domain)
@@ -308,7 +317,7 @@ def run_pipeline(
             if isinstance(post_plan.get("page_discovery"), dict):
                 scope_plan["page_discovery"] = post_plan["page_discovery"]
         except Exception:  # noqa: BLE001
-            pass
+            failed_stages.add("scope_refresh")
     persist("scope_discovery", scope_plan)
     analyzer_results["scope_discovery"] = scope_plan
     if isinstance(scope_plan.get("page_discovery"), dict):
@@ -326,6 +335,7 @@ def run_pipeline(
         else:
             catalogue_resolution = {}
     except Exception as exc:  # noqa: BLE001
+        failed_stages.add("catalogue_resolution")
         logger.warning("Catalogue resolution failed (%s)", type(exc).__name__)
         catalogue_resolution = {}
 
@@ -356,6 +366,7 @@ def run_pipeline(
             company_name=company_name,
         )
     except Exception as exc:  # noqa: BLE001
+        failed_stages.add("regulatory_plan")
         logger.warning("Regulatory planning failed (%s)", type(exc).__name__)
         regulatory_plan = {"schema": "regulatory_plan/1", "domain": domain, "inquiries": [], "selected_source_ids": [], "claimed_licences": []}
     persist("regulatory_plan", regulatory_plan)
@@ -384,8 +395,9 @@ def run_pipeline(
             try:
                 entity_resolution = resolve_entities()
             except Exception:  # noqa: BLE001
-                pass
+                failed_stages.add("entity_refresh")
         except Exception as exc:  # noqa: BLE001 - keep pipeline resilient
+            failed_stages.add("regulatory_collection")
             logger.warning("Regulatory collection failed (%s)", type(exc).__name__)
 
     # Coverage reporting.
@@ -403,6 +415,7 @@ def run_pipeline(
         persist("provider_resolution", provider_resolution)
         analyzer_results["provider_resolution"] = provider_resolution
     except Exception as exc:  # noqa: BLE001
+        failed_stages.add("provider_resolution")
         logger.warning("Provider resolution failed (%s)", type(exc).__name__)
         provider_resolution = {"schema": "provider_resolution/1", "domain": domain, "providers": {}, "summary": {}}
         analyzer_results["provider_resolution"] = provider_resolution
@@ -419,6 +432,7 @@ def run_pipeline(
             scope_plan=scope_plan,
         )
     except Exception as exc:  # noqa: BLE001
+        failed_stages.add("enrichment_plan")
         logger.warning("Enrichment planning failed (%s)", type(exc).__name__)
         enrichment_plan = {"schema": "enrichment_plan/1", "domain": domain, "actions": [], "research_requests": [], "summary": {}}
 
@@ -473,20 +487,22 @@ def run_pipeline(
                     scope_plan=scope_plan,
                 )
         except Exception as exc:  # noqa: BLE001
+            failed_stages.add("supplier_research")
             logger.warning("Selective supplier research failed (%s)", type(exc).__name__)
     persist("enrichment_plan", enrichment_plan)
     analyzer_results["enrichment_plan"] = enrichment_plan
 
     # Stage 4: Build final report
     logger.info("Stage 4: Building final report...")
+    analyzer_results["coverage"] = coverage
+    if run_ai_analysis:
+        analyzer_results["ai_analysis"] = {"status": "pending"}
     final_report = build_final_report(
         domain=domain,
         analyzer_results=analyzer_results,
         output_path=analysis_dir / "final_report.json",
+        failed_stages=failed_stages,
     )
-    final_report["coverage"] = coverage
-    with open(analysis_dir / "final_report.json", "w", encoding="utf-8") as f:
-        json.dump(final_report, f, indent=2, default=str)
 
     # Stage 5: DeepSeek AI summary from derived report only (no raw HTML/HAR).
     if run_ai_analysis:
@@ -496,7 +512,9 @@ def run_pipeline(
             analysis_dir,
             company_name=company_name,
         )
+        analyzer_results["ai_analysis"] = ai_metadata
         final_report["ai_analysis"] = ai_metadata
+        final_report["readiness"] = assess_readiness(analyzer_results, failed_stages)
         analysis_dir.mkdir(parents=True, exist_ok=True)
         with open(analysis_dir / "final_report.json", "w", encoding="utf-8") as f:
             json.dump(final_report, f, indent=2, default=str)
@@ -506,6 +524,7 @@ def run_pipeline(
             ai_metadata.get("reason"),
         )
 
+    logger.info("Report readiness: %s", final_report["readiness"])
     igaming = final_report.get("igaming_stack", {})
     exa = final_report.get("exa_research", {})
     logger.info(
@@ -590,6 +609,11 @@ if __name__ == "__main__":
         help="Do not run the selective fifth Exa supplier-relationship direction",
     )
 
+    parser.add_argument(
+        "--require-ready",
+        action="store_true",
+        help="Exit with code 3 after writing a report that fails readiness checks",
+    )
     args = parser.parse_args()
 
     result = run_pipeline(
@@ -607,3 +631,5 @@ if __name__ == "__main__":
     )
 
     print(json.dumps(result, indent=2))
+    if args.require_ready and not result["readiness"]["ready"]:
+        raise SystemExit(3)

@@ -45,7 +45,7 @@ def build_coverage(
             incomplete = outcome == "incomplete" or bool(capture.get("reason"))
             complete = not restricted and not incomplete
             partial = complete and bool(
-                set(warnings) & {"large_inline_omitted", "asset_wrong_mime", "capture_parse_error"}
+                set(warnings) & {"large_inline_omitted", "asset_wrong_mime", "capture_parse_error", "challenged_requests_excluded"}
             )
             substantive.append({
                 "capture_id": capture_id,
@@ -248,6 +248,10 @@ def build_coverage(
         "partial_scope_pages": partial_scope_pages,
         "expected_scopes": sorted(expected_scopes),
         "missing_scopes": missing_scopes,
+        "missing_priority_pages": [
+            row["category"] for row in page_plan.get("priorities") or []
+            if isinstance(row, dict) and row.get("category") and row.get("status") == "not_found"
+        ],
         "limited_scope": bool(missing_scopes or partially_captured_scopes),
         "collection_success": len(completed) > 0,
         "captures": substantive,

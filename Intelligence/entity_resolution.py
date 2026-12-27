@@ -15,6 +15,8 @@ Design goals:
 from __future__ import annotations
 
 import re
+import json
+from pathlib import Path
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -27,6 +29,8 @@ from Intelligence.evidence import (
     slugify,
     summarize_evidence,
 )
+
+from Intelligence.regulatory.routing import source_authenticity
 
 SCHEMA = "entity_resolution/1"
 
@@ -102,11 +106,15 @@ def _now_iso() -> str:
 def _norm_name(value: Any) -> str:
     text = str(value or "")
     text = re.sub(r"[™®©]", "", text)
-    return " ".join(re.findall(r"[a-z0-9]+", text.casefold()))
+    return " ".join(re.findall(r"[^\W_]+", text.casefold()))
 
 
 def _compact_name(value: Any) -> str:
     return re.sub(r"[^a-z0-9]+", "", str(value or "").casefold())
+
+
+def _entity_slug(name: str) -> str:
+    return "-".join(_norm_name(name).split()) or "unknown"
 
 
 def _entity_key(value: Any) -> str:
@@ -115,7 +123,7 @@ def _entity_key(value: Any) -> str:
     Examples: ``UAB Example Ltd`` and ``Example Ltd UAB`` share one key while
     distinct entities remain separate.
     """
-    return " ".join(sorted(re.findall(r"[a-z0-9]+", str(value or "").casefold())))
+    return " ".join(sorted(re.findall(r"[^\W_]+", str(value or "").casefold())))
 
 
 def _clean_entity_name(value: str) -> str:
@@ -258,22 +266,20 @@ _MONEY_RE = re.compile(
 )
 
 
+_UKGC_PERMIT = re.compile(r"\b\d{6}-[A-Z]-\d{6}-\d{3}\b", re.I)
+
+
 def _license_match_key(value: Any) -> str:
     text = str(value or "").strip()
-    match = re.search(r"\d{6}-[A-Z]-\d{6}-\d{3}", text, re.IGNORECASE)
-    if match:
-        return _compact_name(match.group(0))
-    return _compact_name(text)
+    match = _UKGC_PERMIT.search(text)
+    return (match.group() if match else text).casefold()
 
 
-def _license_account_numbers(value: Any) -> set:
-    text = str(value or "")
-    return {
-        str(item)
-        for item in re.findall(
-            r"\baccount\s*#?\s*[:\-]?\s*(\d{3,8})\b", text, re.IGNORECASE
-        )
-    }
+def _inactive_permit(row):
+    return bool(re.search(
+        r"\b(inactive|expired|revoked|suspended|surrendered|withdrawn|cancelled|lapsed|ceased|not active)\b",
+        str(row.get("status") or ""), re.I,
+    ))
 
 
 def _company_numbers_from_text(text: Any) -> List[str]:
@@ -510,6 +516,48 @@ def _acquired_targets(text: str) -> List[str]:
     return targets
 
 
+def _georgian_alias(profile, entity, rows, warnings):
+    """Bind an explicit native legal name to one Georgian corporate ID."""
+    legal = str(profile.get("legal_name") or "")
+    match = re.match(r'^([^();]+)\(\s*(?:Georgian|ქართული)\s*:\s*([^();]+)\)', legal, re.I)
+    if not match or _norm_name(match[1]) != _norm_name(entity["name"]):
+        return None
+    alias = _norm_name(match[2])
+    if not re.search(r"[ა-ჰ]", alias):
+        return None
+    market = str(profile.get("incorporation_jurisdiction") or "").split(";")[0]
+    if _clean_jurisdiction(market).casefold() != "georgia":
+        return None
+    # Secondary registration segments can belong to a subsidiary or parent.
+    registration = str(profile.get("registration_number") or "").split(";")[0].strip()
+    if not re.fullmatch(r"[0-9]{9}(?:\s*\([^0-9()]*\))?", registration):
+        return None
+    company_id = registration[:9]
+    for row in rows:
+        if not isinstance(row, dict) or not _georgian_register_row(row):
+            continue
+        row_id = str(row["metadata"].get("company_id") or "").strip()
+        native = _norm_name(row.get("holder_name"))
+        if row_id and native and (row_id == company_id) != (native == alias):
+            warnings.append("conflicting_georgian_company_identity")
+            return None
+    return alias, company_id
+
+
+def _georgian_register_row(row):
+    meta = row.get("metadata")
+    return (
+        row.get("source_id") == "georgia_revenue_service"
+        and _clean_jurisdiction(row.get("jurisdiction")).casefold() == "georgia"
+        and row.get("verification_status") == "official_register_match"
+        and not row.get("review_required")
+        and (row.get("source_authenticity") or {}).get("verified", True) is True
+        and isinstance(meta, dict) and meta.get("company_id_type") == "legal_entity"
+        and not meta.get("source_comparison_review_required")
+        and source_authenticity(row["source_id"], row.get("source_url"))["verified"]
+    )
+
+
 def build_entity_resolution(
     company_name: str,
     domain: str,
@@ -542,6 +590,7 @@ def build_entity_resolution(
     excluded_claims: List[Dict[str, Any]] = []
 
     exa_primary_name = _primary_entity_name(profile_content, company_name)
+    market_rows = defaultdict(list)
     domain_holders: List[str] = []
     domain_holder_urls: Dict[str, str] = {}
     domain_holder_sources: Dict[str, str] = {}
@@ -549,7 +598,20 @@ def build_entity_resolution(
         if not isinstance(row, dict):
             continue
         holder = str(row.get("holder_name") or "").strip()
-        if not holder:
+        if not holder or _inactive_permit(row) or row.get("review_required"):
+            continue
+        if (row.get("source_authenticity") or {}).get("verified") is False:
+            continue
+        try:
+            as_of = datetime.fromisoformat(observed).date()
+            if row.get("expiry_date") and datetime.fromisoformat(str(row["expiry_date"])).date() < as_of:
+                continue
+            if row.get("issue_date") and datetime.fromisoformat(str(row["issue_date"])).date() > as_of:
+                continue
+        except ValueError:
+            warnings.append("invalid_permit_date")
+            continue
+        if row.get("verification_status") not in (None, "official_register_match"):
             continue
         row_domains = {
             str(item or "").strip().lower().removeprefix("www.").rstrip(".")
@@ -557,27 +619,78 @@ def build_entity_resolution(
             if str(item or "").strip()
         }
         if domain and domain in row_domains:
-            if holder not in domain_holders:
+            market = _clean_jurisdiction(row.get("jurisdiction"))
+            if market.casefold() in {"uk", "united kingdom", "great britain"}:
+                market = "United Kingdom"
+            if not market and row.get("source_id") == "ukgc":
+                market = "United Kingdom"
+            market = market or "Unspecified"
+            market = next((key for key in market_rows if key.casefold() == market.casefold()), market)
+            market_rows[market].append((holder, row))
+            if holder.casefold() not in {name.casefold() for name in domain_holders}:
                 domain_holders.append(holder)
             domain_holder_urls.setdefault(holder, str(row.get("source_url") or ""))
             domain_holder_sources.setdefault(
                 holder, str(row.get("source_id") or "regulator")
             )
 
-    # Match the website domain to its licence holder first.
-    website_operator_name = domain_holders[0] if domain_holders else ""
+    # Different jurisdictions can legitimately name different operators.
+    markets = []
+    for market, entries in sorted(market_rows.items()):
+        names = sorted({holder for holder, _ in entries})
+        conflict = len({_norm_name(name) for name in names}) > 1
+        markets.append({
+            "jurisdiction": market,
+            "status": "conflict" if conflict else "matched",
+            "holder_name": None if conflict else names[0],
+            "candidates": names,
+            "license_numbers": sorted({str(r["license_number"]) for _, r in entries if r.get("license_number")}),
+            "source_urls": sorted({r["source_url"] for _, r in entries if r.get("source_url")}),
+        })
+    ambiguous = any(m["status"] == "conflict" for m in markets)
+    if ambiguous:
+        warnings.append("conflicting_domain_license_holders")
+    website_operator_name = domain_holders[0] if len(domain_holders) == 1 else ""
+    principal_declared = bool(re.search(
+        r"^.*?\(\s*(?:principal|global|main) operating (?:entity|company)\s*\)",
+        str(profile_content.get("legal_name") or "").split(";")[0], re.I,
+    ))
+    if any(not m["source_urls"] or m["jurisdiction"] == "Unspecified" for m in markets):
+        website_operator_name = ""
+    if principal_declared and _entity_key(exa_primary_name) != _entity_key(website_operator_name):
+        website_operator_name = ""
     primary_name = website_operator_name or exa_primary_name
-    primary_id = f"{domain}:{slugify(primary_name)}" if domain else slugify(primary_name)
+    # First-party legal names are candidates only. Never infer permit ownership
+    # or domain verification from a website's structured data.
+    disclosure = None
+    if not markets and not profile_content.get("legal_name") and domain:
+        candidates = {}
+        for item in (results.get("contextual_evidence") or {}).get("structured_entities") or []:
+            if not isinstance(item, dict) or item.get("domain_mismatch"):
+                continue
+            if any(str(item.get(key) or "").lower().removeprefix("www.").rstrip(".") != domain
+                   for key in ("expected_domain", "declared_domain")):
+                continue
+            if _norm_name(item.get("name")) != _norm_name(company_name):
+                continue
+            legal = str(item.get("legal_name") or "").strip()
+            if legal and len(legal) <= 160 and _entity_key(legal):
+                candidates.setdefault(_entity_key(legal), item)
+        if len(candidates) == 1:
+            disclosure = next(iter(candidates.values()))
+            primary_name = disclosure["legal_name"]
+            warnings.append("self_reported_legal_name")
+        elif candidates:
+            warnings.append("conflicting_structured_legal_names")
+    primary_id = f"{domain}:{_entity_slug(primary_name)}" if domain else _entity_slug(primary_name)
 
     # Collect candidates from fields that describe corporate structure or licences.
     candidate_sources: List[Tuple[str, str, str, str]] = []
     extra_entity_candidates: List[Tuple[str, str, str, str]] = []
-    if website_operator_name:
-        candidate_sources.append((
-            website_operator_name,
-            f"regulatory.{domain_holder_sources.get(website_operator_name, 'regulator')}.holder_name",
-            domain_holder_urls.get(website_operator_name, ""),
-            "high",
+    for holder in sorted(domain_holders):
+        extra_entity_candidates.append((
+            holder, f"regulatory.{domain_holder_sources[holder]}.holder_name",
+            domain_holder_urls[holder], "high",
         ))
     if profile_content.get("legal_name"):
         candidate_sources.append((
@@ -650,15 +763,20 @@ def build_entity_resolution(
         if source_conf == "high":
             entity_meta[key]["source_confidence"] = "high"
 
-    add_entity(primary_name, "company_profile.legal_name", _direction_source_url(profile_section, ("legal_name",)), "high")
+    if disclosure:
+        add_entity(primary_name, "contextual_evidence.structured_entities.legal_name",
+                   disclosure.get("page_url") or "", "medium")
+    elif website_operator_name:
+        add_entity(primary_name, f"regulatory.{domain_holder_sources[primary_name]}.holder_name",
+                   domain_holder_urls[primary_name], "high")
+    else:
+        add_entity(primary_name, "company_profile.legal_name", _direction_source_url(profile_section, ("legal_name",)), "high")
     for text, field_name, source_url, source_conf in candidate_sources:
         for entity_name in extract_legal_entities(text):
             add_entity(entity_name, field_name, source_url, source_conf)
     for entity_name, field_name, source_url, source_conf in extra_entity_candidates:
         add_entity(entity_name, field_name, source_url, source_conf)
 
-    if primary_name:
-        add_entity(primary_name, "company_profile.legal_name", _direction_source_url(profile_section, ("legal_name",)), "high")
 
     # Fallback if Exa produced no legal name/entity at all.
     if not entity_names:
@@ -686,7 +804,7 @@ def build_entity_resolution(
     ):
         meta = entity_meta[key]
         name = meta["name"]
-        entity_id = f"{domain}:{slugify(name)}" if domain else slugify(name)
+        entity_id = f"{domain}:{_entity_slug(name)}" if domain else _entity_slug(name)
         name_to_id[key] = entity_id
         name_to_id.setdefault(_norm_name(name), entity_id)
         for alias in meta.get("aliases", []):
@@ -695,12 +813,23 @@ def build_entity_resolution(
         role = "primary_operator" if is_primary else "related_or_licensed_entity"
         source_conf = normalize_confidence(meta.get("source_confidence"), "medium")
         entity_match = "high" if is_primary else "medium"
-        relationship = "website_operator"
+        relationship = "website_operator" if website_operator_name else "operator_candidate"
+        if is_primary and markets and not website_operator_name:
+            role = relationship = "researched_company"
+        if ambiguous and is_primary:
+            entity_match = "low"
+            role = "operator_candidate"
         if not is_primary:
-            if website_operator_name and _entity_key(name) == _entity_key(exa_primary_name) and exa_primary_name != website_operator_name:
+            if name in domain_holders:
+                role = relationship = "market_operator_candidate"
+            elif website_operator_name and _entity_key(name) == _entity_key(exa_primary_name) and exa_primary_name != website_operator_name:
                 relationship = "group_or_land_based_company_not_website_operator"
             else:
                 relationship = "related_or_licensed_entity"
+        disclosed = bool(disclosure and is_primary)
+        if disclosed:
+            role = "operator_candidate"
+            entity_match = "medium"
         entity = {
             "entity_id": entity_id,
             "name": name,
@@ -715,31 +844,57 @@ def build_entity_resolution(
             "source_url": meta.get("source_url") or "",
             "source_confidence": source_conf,
             "entity_match_confidence": entity_match,
-            "review_required": not is_primary,
+            "review_required": not is_primary or ambiguous or disclosed,
         }
         entities.append(entity)
+        official_entity = name in domain_holders
         evidence_records.append(make_evidence(
             entity_id=entity_id,
             claim_type="legal_entity",
             claim_value=name,
             source_url=meta.get("source_url") or "",
-            source_type="third_party_research",
+            source_type="official_regulatory_register" if official_entity else (
+                "operator_website" if disclosed else "third_party_research"
+            ),
             observed_at=observed,
             market_scope="global",
-            evidence_state="cited_external_claim" if meta.get("source_url") else "uncited_external_claim",
-            verification_status="unverified",
-            matching_rule="exa_legal_entity_extraction",
+            evidence_state="operator_disclosure" if disclosed else "regulatory_verification" if official_entity else (
+                "cited_external_claim" if meta.get("source_url") else "uncited_external_claim"
+            ),
+            verification_status="official_register_match" if official_entity else "unverified",
+            matching_rule="regulatory_domain_holder" if official_entity else (
+                "json_ld_legal_name" if disclosed else "exa_legal_entity_extraction"
+            ),
             confidence=source_conf,
             source_confidence=source_conf,
             entity_match_confidence=entity_match,
-            review_required=not is_primary,
+            review_required=not is_primary or ambiguous or disclosed,
         ))
+
+    for market in markets:
+        if market["status"] != "matched":
+            continue
+        holder_id = entity_id_for(market["holder_name"])
+        market["holder_entity_id"] = holder_id
+        if not holder_id or not market["source_urls"] or market["jurisdiction"] == "Unspecified":
+            market["status"] = "requires_review"
+            warnings.append("market_operator_needs_review")
+            continue
+        holder_entity = next(e for e in entities if e["entity_id"] == holder_id)
+        holder_entity.setdefault("operator_markets", []).append(market["jurisdiction"])
+        if not holder_entity["is_primary"]:
+            holder_entity.update(role="market_operator", relationship_to_website_operator="market_operator",
+                                 entity_match_confidence="high", review_required=False)
 
     entities_by_name = {entity["name"]: entity for entity in entities}
     primary_entity = next((e for e in entities if e["is_primary"]), entities[0])
     primary_entity["operator_match_basis"] = (
         "official_register_domain" if website_operator_name else "external_research"
     )
+    if disclosure:
+        primary_entity["operator_match_basis"] = "operator_disclosure"
+    if ambiguous:
+        primary_entity["operator_match_basis"] = "conflicting_domain_holders"
     primary_entity["website_operator"] = bool(website_operator_name)
     primary_entity["exa_primary_name"] = exa_primary_name
 
@@ -763,6 +918,31 @@ def build_entity_resolution(
             if item.strip(" ;,.")
         ][:10]
         for item in registration_values:
+            # Named segments belong to their stated company, even in a combined profile.
+            label, separator, identifier = item.partition(":")
+            label = re.sub(r"^paying agent\s+", "", label, flags=re.I)
+            if separator and identifier.strip() and _entity_key(label) in entity_meta:
+                target = entities_by_name[entity_meta[_entity_key(label)]["name"]]
+                if identifier.strip() not in target["registration_numbers"]:
+                    target["registration_numbers"].append(identifier.strip())
+                continue
+            if re.match(r"^subsidiary\s+", item, re.I):
+                # Retain this identifier only on the explicitly named subsidiary.
+                for related in entities:
+                    if related is exa_primary_entity:
+                        continue
+                    if _norm_name(item).startswith("subsidiary " + _norm_name(related["name"]) + " "):
+                        code = re.search(r"registry code\s+([A-Z0-9-]+)", item, re.I)
+                        if code and code[1] not in related["registration_numbers"]:
+                            related["registration_numbers"].append(code[1])
+                continue
+            named = [related for related in entities if _norm_name(item).startswith(_norm_name(related["name"]) + " ")]
+            code = re.search(r"\bcompany (?:registration )?number\s*:?\s*([A-Z0-9-]+)", item, re.I)
+            if code and len(named) == 1:
+                numbers = named[0]["registration_numbers"]
+                if code[1] not in numbers:
+                    numbers.append(code[1])
+                continue
             if item not in exa_primary_entity["registration_numbers"]:
                 exa_primary_entity["registration_numbers"].append(item)
         for row in re.finditer(
@@ -784,11 +964,18 @@ def build_entity_resolution(
 
     # Jurisdictions from profile + licences.
     incorporation = str(profile_content.get("incorporation_jurisdiction") or "")
+    incorporation = re.split(r"\bgaming licen[cs]es?\s*:", incorporation, flags=re.I)[0]
     if incorporation:
-        for item in re.split(r"[;,]", incorporation):
+        for item in re.split(r"[;,](?![^()]*\))", incorporation):
+            if re.match(r"^\s*subsidiary\s+", item, re.I):
+                continue
             clean = _clean_jurisdiction(item)
-            if clean and clean not in exa_primary_entity["jurisdictions"]:
-                exa_primary_entity["jurisdictions"].append(clean)
+            qualifier = re.search(r"\(([^()]+)\)", item)
+            targets = [e for e in entities if qualifier and
+                       " " + _norm_name(e["name"]) + " " in " " + _norm_name(qualifier[1]) + " "]
+            for target in targets or [exa_primary_entity]:
+                if clean and clean not in target["jurisdictions"]:
+                    target["jurisdictions"].append(clean)
 
     # Brands and domains.
     brands: List[str] = []
@@ -882,7 +1069,16 @@ def build_entity_resolution(
             entity_match_confidence="high",
             evidence_ref="exa:company_profile.brands",
         )
-    for item in primary_domains:
+    for market in markets:
+        if market["status"] == "matched":
+            add_relationship(
+                "operates_domain", market["holder_entity_id"], domain,
+                source_url=market["source_urls"][0], source_type="official_regulatory_register",
+                evidence_state="regulatory_verification", verification_status="official_register_match",
+                matching_rule="official_register_domain", market_scope=market["jurisdiction"],
+                source_confidence="high", entity_match_confidence="high", review_required=False,
+            )
+    for item in primary_domains if not markets and not disclosure else ():
         source_conf = "high" if item in str(profile_content.get("summary") or "").casefold() else "medium"
         add_relationship(
             "operates_domain",
@@ -943,6 +1139,8 @@ def build_entity_resolution(
         authority = str(row.get("authority") or "")
         license_type_text = str(row.get("license_type") or "")
         raw_license_number = str(row.get("license_number") or "").strip()
+        if re.match(r"(?i)(company|commercial|corporate) registration\b", license_type_text):
+            continue
         if _ENFORCEMENT_RECORD_RE.search(f"{authority} {license_type_text}"):
             enforcement_holder = _license_holder_from_details(
                 f"{raw_license_number} ; {details}"
@@ -974,7 +1172,9 @@ def build_entity_resolution(
             for entity in entities:
                 if entity["entity_id"] == holder_id:
                     if clean_jurisdiction and clean_jurisdiction not in entity["jurisdictions"]:
-                        entity["jurisdictions"].append(clean_jurisdiction)
+                        claims = entity.setdefault("claimed_jurisdictions", [])
+                        if clean_jurisdiction not in claims:
+                            claims.append(clean_jurisdiction)
                     for number in _company_numbers_from_text(
                         f"{raw_license_number} ; {details}"
                     ):
@@ -1008,7 +1208,15 @@ def build_entity_resolution(
             "entity_match_confidence": holder_conf,
             "review_required": True,
         }
-        licenses.append(record)
+        # A combined research claim can contain multiple UKGC permits.
+        # Verify each separately and retain the original claim for provenance.
+        numbers = list(dict.fromkeys(_UKGC_PERMIT.findall(license_number)))
+        if len(numbers) > 1:
+            for number in numbers:
+                licenses.append({**record, "license_number": number,
+                                 "original_license_claim": license_number})
+        else:
+            licenses.append(record)
         if _ENFORCEMENT_DETAILS_RE.search(details):
             settlement_url = _preferred_citation_url(
                 licenses_section,
@@ -1059,8 +1267,18 @@ def build_entity_resolution(
                     break
         enforcement_actions.append(base_action)
 
+    if enforcement_actions:
+        statements = json.loads((Path(__file__).parent / "regulatory/reviewed_actions.json").read_text())
+        for action in enforcement_actions:
+            for statement in statements:
+                if all(statement[key] == action.get(key) for key in ("holder_name", "authority", "date", "amount")):
+                    action.update(statement, verification_status="enforcement_action_confirmed",
+                                  source_type="official_regulatory_statement",
+                                  evidence_state="regulatory_verification", review_required=False)
+
     # Official regulatory records, when collected.
     regulatory_matches: List[Dict[str, Any]] = []
+    native_identity = _georgian_alias(profile_content, exa_primary_entity, official_rows, warnings)
     for row in official_rows:
         if not isinstance(row, dict):
             continue
@@ -1076,26 +1294,48 @@ def build_entity_resolution(
                     holder_id = entity["entity_id"]
                     holder_name = entity["name"]
                     break
-        row_domains = {
-            str(item or "").strip().lower().removeprefix("www.").rstrip(".")
-            for item in (row.get("domains") or [])
-            if str(item or "").strip()
-        }
-        if not holder_id and domain and domain in row_domains:
-            holder_id = primary_id
-            holder_conf = "high"
-            if not holder_name:
-                holder_name = primary_entity["name"]
-        else:
-            holder_conf = "high" if holder_id else "low"
+        identity_evidence = {}
+        if native_identity and _georgian_register_row(row):
+            native_key, company_id = native_identity
+            if (_norm_name(holder_name) == native_key
+                    and str(row["metadata"].get("company_id") or "").strip() == company_id):
+                if holder_id and holder_id != exa_primary_entity["entity_id"]:
+                    warnings.append("ambiguous_georgian_holder")
+                    holder_id = ""
+                else:
+                    holder_id = exa_primary_entity["entity_id"]
+                    if holder_name not in exa_primary_entity["aliases"]:
+                        exa_primary_entity["aliases"].append(holder_name)
+                    identity_evidence = {
+                        "holder_match_basis": "georgian_company_id_and_explicit_alias",
+                        "holder_company_id": company_id,
+                    }
+        verified = bool(holder_id and row.get("verification_status") in (None, "official_register_match"))
+        if verified:
+            for entity in entities:
+                if entity["entity_id"] != holder_id:
+                    continue
+                company_id = (row.get("metadata") or {}).get("company_id")
+                if company_id and row.get("entity_match_basis") == "domain_certificate_and_register_identity":
+                    if str(company_id) not in entity["registration_numbers"]:
+                        entity["registration_numbers"].append(str(company_id))
+                market = _clean_jurisdiction(row.get("jurisdiction"))
+                if market and market not in entity["jurisdictions"]:
+                    entity["jurisdictions"].append(market)
+                if market in entity.get("claimed_jurisdictions", []):
+                    entity["claimed_jurisdictions"].remove(market)
+        holder_conf = "high" if verified else "low"
+        if _inactive_permit(row):
+            warnings.append("inactive_official_permit")
         official_record = {
+            **identity_evidence,
             "license_number": str(row.get("license_number") or "").strip(),
             "authority": str(row.get("source_name") or row.get("authority") or ""),
             "jurisdiction": str(row.get("jurisdiction") or ""),
             "license_type": str(row.get("license_type") or ""),
             "activities": list(row.get("activities") or []),
             "status": str(row.get("status") or ""),
-            "holder_name": holder_name or primary_entity["name"],
+            "holder_name": holder_name,
             "holder_entity_id": holder_id or "",
             "domains": list(row.get("domains") or []),
             "brand_names": list(row.get("brand_names") or []),
@@ -1104,93 +1344,69 @@ def build_entity_resolution(
             "source_url": str(row.get("source_url") or ""),
             "source_type": "official_regulatory_register",
             "evidence_state": "regulatory_verification",
-            "verification_status": "official_register_match" if holder_id else "unverified",
+            "verification_status": "official_register_match" if verified else "unverified",
             "source_confidence": "high",
             "entity_match_confidence": holder_conf,
-            "review_required": holder_conf != "high",
+            "review_required": holder_conf != "high" or bool(row.get("review_required")),
             "source_id": row.get("source_id"),
         }
-        regulatory_matches.append(official_record)
+        regulatory_matches.append(official_record.copy())
         # Corroborate an existing Exa licence only when the published licence
         # number matches. Distinct official permits from the same holder must
         # remain separate records (for example land-based vs online permits).
         matched_existing = False
-        official_meta = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
-        official_account = str(official_meta.get("account_number") or "").strip()
         for license_record in licenses:
-            existing_number = str(license_record.get("license_number") or "").strip()
-            official_number = str(official_record.get("license_number") or "").strip()
-            existing_holder = str(license_record.get("holder_name") or "").strip()
-            same_holder_name = bool(
-                official_record.get("holder_name")
-                and existing_holder
-                and official_record.get("holder_name").strip().casefold()
-                == existing_holder.casefold()
-            )
-            holder_matches = bool(
-                (holder_id and license_record.get("holder_entity_id") in {holder_id, ""})
-                or same_holder_name
-            )
-            same_number = bool(
-                holder_matches
-                and official_number
-                and existing_number
-                and _license_match_key(existing_number) == _license_match_key(official_number)
-                and (
-                    holder_id
-                    or license_record.get("source_type") != "official_regulatory_register"
-                )
-            )
-            same_account = bool(
-                official_account
-                and existing_number
-                and official_account in _license_account_numbers(existing_number)
-                and holder_id
-                and license_record.get("holder_entity_id") in {holder_id, ""}
-            )
-            same_unnumbered_holder = bool(
-                holder_id
-                and not official_number
-                and not existing_number
-                and license_record.get("holder_entity_id") == holder_id
-                and _norm_name(license_record.get("jurisdiction") or "")
-                and _norm_name(official_record.get("jurisdiction") or "")
-                and _norm_name(license_record.get("jurisdiction") or "")
-                in _norm_name(official_record.get("jurisdiction") or "")
-            )
-            if same_number or same_account or same_unnumbered_holder:
-                license_record["verification_status"] = "official_register_match"
-                license_record["evidence_state"] = "regulatory_verification"
-                license_record["official_source_url"] = official_record["source_url"]
-                license_record["review_required"] = False
-                license_record["source_confidence"] = "high"
-                for field in (
-                    "authority", "jurisdiction", "license_type", "activities",
-                    "status", "issue_date", "expiry_date", "source_id",
-                ):
-                    value = official_record.get(field)
-                    if value in (None, "", []):
-                        continue
-                    if field == "activities":
-                        merged = list(license_record.get("activities") or [])
-                        for item in value:
-                            if item not in merged:
-                                merged.append(item)
-                        license_record["activities"] = merged
-                    elif field == "license_type":
-                        if not license_record.get("license_type"):
-                            license_record["license_type"] = value
-                        license_record["official_license_type"] = value
-                    else:
-                        license_record[field] = value
-                if holder_id:
-                    license_record["holder_entity_id"] = holder_id
-                    license_record["holder_name"] = official_record["holder_name"]
-                matched_existing = True
-                break
+            if not verified or license_record.get("holder_entity_id") != holder_id:
+                continue
+            existing_number = _license_match_key(license_record.get("license_number"))
+            official_number = _license_match_key(official_record["license_number"])
+            if not official_number or existing_number != official_number:
+                continue
+            existing_source = license_record.get("source_id")
+            if existing_source and existing_source != official_record["source_id"]:
+                continue
+            existing_market = _clean_jurisdiction(license_record.get("jurisdiction")).casefold()
+            market = _clean_jurisdiction(official_record["jurisdiction"]).casefold()
+            if existing_market and market and existing_market != market:
+                continue
+            if license_record.get("verification_status") == "official_register_match":
+                prior_status = str(license_record.get("status") or "").casefold()
+                status = official_record["status"].casefold()
+                if status and prior_status and status != prior_status:
+                    warnings.append("conflicting_official_permit_status")
+                    continue
+            license_record["verification_status"] = "official_register_match"
+            license_record["evidence_state"] = "regulatory_verification"
+            license_record["official_source_url"] = official_record["source_url"]
+            license_record["review_required"] = official_record["review_required"]
+            license_record["source_confidence"] = "high"
+            for field in (
+                "authority", "jurisdiction", "license_type", "activities",
+                "status", "issue_date", "expiry_date", "source_id",
+            ):
+                value = official_record.get(field)
+                if value in (None, "", []):
+                    continue
+                if field == "activities":
+                    merged = list(license_record.get("activities") or [])
+                    for item in value:
+                        if item not in merged:
+                            merged.append(item)
+                    license_record["activities"] = merged
+                elif field == "license_type":
+                    if not license_record.get("license_type"):
+                        license_record["license_type"] = value
+                    license_record["official_license_type"] = value
+                else:
+                    license_record[field] = value
+            license_record.update(identity_evidence)
+            license_record["holder_name"] = official_record["holder_name"]
+            license_record["entity_match_confidence"] = holder_conf
+            matched_existing = True
+            break
         if not matched_existing:
             licenses.append(official_record)
-        if holder_id:
+        if verified:
             add_relationship(
                 "holds_license",
                 holder_id,
@@ -1199,7 +1415,7 @@ def build_entity_resolution(
                 source_type="official_regulatory_register",
                 evidence_state="regulatory_verification",
                 verification_status="official_register_match" if holder_conf == "high" else "unverified",
-                matching_rule=f"regulatory:{official_record.get('source_id') or 'adapter'}",
+                matching_rule=identity_evidence.get("holder_match_basis") or f"regulatory:{official_record.get('source_id') or 'adapter'}",
                 source_confidence="high",
                 entity_match_confidence=holder_conf,
                 market_scope=official_record["jurisdiction"] or "global",
@@ -1611,6 +1827,9 @@ def build_entity_resolution(
         "company_name": company_name,
         "observed_at": observed,
         "primary_entity": primary_entity,
+        "researched_entity": exa_primary_entity if profile_content.get("legal_name") and
+                             _entity_key(exa_primary_entity["name"]) == _entity_key(exa_primary_name) else None,
+        "market_operators": markets,
         "entities": entities,
         "brands": brands[:25],
         "domains": primary_domains,

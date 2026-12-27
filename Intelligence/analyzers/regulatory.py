@@ -66,6 +66,38 @@ def _normalize_record(row: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _certificate_matches(domain, directory):
+    """Require both a reviewed domain certificate and an exact register identity."""
+    catalog = Path(__file__).resolve().parents[1] / "regulatory" / "reviewed_certificates.json"
+    certificates = [item for item in json.loads(catalog.read_text())
+                    if item["domain"] == domain.removeprefix("www.")]
+    if not certificates:
+        return []
+    try:
+        index = json.loads((directory / "latest.json").read_text())["files"]["index_json"]
+        holders = json.loads((directory / index).read_text())["licensees"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    matches = []
+    for cert in certificates:
+        for holder in holders:
+            for row in holder.get("licences", []):
+                if (row.get("licence_number") != cert["license_number"]
+                        or row.get("company_registration_number") != cert["company_id"]
+                        or row.get("licensee_name", "").casefold() != cert["holder_name"].casefold()):
+                    continue
+                matches.append(dict(
+                    source_id="curacao_cga", source_name="Curaçao Gaming Authority",
+                    jurisdiction="Curaçao", domains=[cert["domain"]], source_url=cert["source_url"],
+                    holder_name=cert["holder_name"], license_number=cert["license_number"],
+                    license_type=row.get("company_type"), status=row.get("status"),
+                    observed_at=cert["reviewed"], entity_match_confidence="high",
+                    entity_match_basis="domain_certificate_and_register_identity",
+                    metadata={**cert, "register_index": index}, review_required=True,
+                ))
+    return matches
+
+
 def analyze(raw_dir: Path) -> Dict[str, Any]:
     raw_dir = Path(raw_dir)
     domain = raw_dir.parent.name.lower().rstrip(".")
@@ -103,10 +135,14 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
         "review_required": False,
     }
     path = raw_dir / f"regulatory_{domain}.json"
-    if not path.is_file():
+    directory = raw_dir.parent.parent / "regulatory" / "curacao"
+    if not directory.exists():
+        directory = Path(__file__).resolve().parents[2] / "data/regulatory/curacao"
+    matches = _certificate_matches(domain, directory)
+    if not path.is_file() and not matches:
         return base
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     except Exception:  # noqa: BLE001 - never echo raw content
         base["status"] = "error"
         base["reason"] = "invalid_regulatory_artifact"
@@ -119,6 +155,18 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
         return base
 
     raw_records = raw.get("records") if isinstance(raw.get("records"), list) else []
+    for match in matches:
+        if any(isinstance(row, dict) and row.get("source_id") == "curacao_cga"
+               and row.get("license_number") == match["license_number"] for row in raw_records):
+            continue
+        raw_records.append(match)
+        raw["warnings"] = (raw.get("warnings") or []) + ["cga_certificate_current_status_requires_review"]
+        # Keep the original collection outcome alongside the offline match.
+        attempts = raw.get("source_results") or []
+        prior = [row for row in attempts if isinstance(row, dict) and row.get("source_id") == match["source_id"]]
+        match["metadata"]["prior_collection_statuses"] = [row.get("status") for row in prior]
+        raw["source_results"] = [row for row in attempts if row not in prior] + [
+            {**match, "status": "completed", "reason": "reviewed_certificate_and_register", "record_count": 1}]
     records: List[Dict[str, Any]] = []
     evidence_records: List[Dict[str, Any]] = []
     for row in raw_records[:500]:

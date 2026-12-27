@@ -55,10 +55,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from Intelligence.loyalty import is_loyalty_path
 from Intelligence.capture_restrictions import (
-    har_header_restriction_signals,
+    assess_har,
+    empty_app_shell,
     iter_har_entries,
-    restriction_warning_codes,
 )
 
 logger = logging.getLogger(__name__)
@@ -144,8 +145,8 @@ _SCOPE_KEYWORDS = {
     "sports": ("sports", "sport", "sportsbook", "betting", "odds"),
     "promotions": ("promotions", "promotion", "promos", "promo", "bonus", "bonuses", "offers"),
     "loyalty": ("loyalty", "loyalty", "rewards", "reward", "vip", "gamification"),
-    "terms": ("terms", "conditions", "legal"),
-    "payments": ("payments", "payment", "deposit", "deposits", "withdraw", "withdrawals", "cashier", "wallet", "banking", "payout"),
+    "terms": ("uslovi", "terms", "conditions", "legal"),
+    "payments": ("nacinuplate", "payments", "payment", "deposit", "deposits", "withdraw", "withdrawals", "cashier", "wallet", "banking", "payout"),
     "home": ("home", "index", "homepage"),
 }
 
@@ -342,6 +343,8 @@ def _infer_scope(stem: str, domain: str) -> str:
             if variant:
                 cleaned = cleaned.replace(variant, " ")
     tokens = _tokenize(cleaned)
+    if is_loyalty_path(set(tokens)):
+        return "loyalty"
     for scope, keywords in _SCOPE_KEYWORDS.items():
         if any(token in keywords for token in tokens):
             return scope
@@ -535,6 +538,7 @@ def _blocked_provider_findings(
     stack,
     har_path: Optional[Path],
     existing_findings: List[Dict[str, Any]],
+    excluded: set[int],
 ) -> Tuple[List[Dict[str, Any]], List[str]]:
     """Report failed provider asset/widget requests without overstating them."""
     if har_path is None:
@@ -551,7 +555,9 @@ def _blocked_provider_findings(
     findings: List[Dict[str, Any]] = []
     warnings: set = set()
     seen = set()
-    for entry in iter_har_entries(Path(har_path)):
+    for index, entry in enumerate(iter_har_entries(Path(har_path))):
+        if index in excluded:
+            continue
         request = entry.get("request") if isinstance(entry.get("request"), dict) else {}
         response = entry.get("response") if isinstance(entry.get("response"), dict) else {}
         status = response.get("status")
@@ -676,15 +682,15 @@ def _run_capture(
         base["warnings"] = ["manifest_config_invalid"]
         return base
 
-    restricted = cap.restricted
-    header_signals = (
-        har_header_restriction_signals(cap.har_path)
-        if cap.har_path is not None else []
+    restrictions = assess_har(
+        iter_har_entries(cap.har_path) if cap.har_path else (),
+        cap.har_path.parent.parent.name if cap.har_path else "",
     )
-    if header_signals:
-        restricted = True
-        base["restriction_signals"] = header_signals
-        base["warnings"] = restriction_warning_codes(header_signals)
+    restricted = cap.restricted or restrictions.restricted
+    if restrictions.signals:
+        base["restriction_signals"] = restrictions.signals
+        base["warnings"] = restrictions.warnings()
+        base["excluded_request_count"] = len(restrictions.excluded)
     html_text = ""
     try:
         if not restricted:
@@ -693,7 +699,7 @@ def _run_capture(
                 base["reason"] = "invalid_capture"
                 base["warnings"] = ["html_over_budget"]
                 return base
-            if _looks_restricted(html_text):
+            if _looks_restricted(html_text) or (restrictions.signals and not html_text.strip()):
                 restricted = True
     except Exception:  # noqa: BLE001 - never echo raw content
         base["reason"] = "invalid_capture"
@@ -717,6 +723,7 @@ def _run_capture(
         result = stack.analyze(
             html="" if restricted else html_text,
             har=har_arg,
+            excluded_entries=restrictions.excluded,
             scope=cap.scope,
             page_ref=cap.page_ref,
             catalogue=catalogue,
@@ -739,7 +746,7 @@ def _run_capture(
         if widget_findings:
             result_findings.extend(widget_findings)
     blocked_findings, blocked_warnings = (
-        _blocked_provider_findings(stack, cap.har_path, result_findings)
+        _blocked_provider_findings(stack, cap.har_path, result_findings, restrictions.excluded)
         if not restricted else ([], [])
     )
     if blocked_findings:
@@ -760,6 +767,9 @@ def _run_capture(
     if restricted:
         base["outcome"] = "incomplete"
         base["reason"] = "access_restricted"
+    elif empty_app_shell(html_text):
+        base["outcome"] = "incomplete"
+        base["reason"] = "empty_app_shell"
     elif not coverage.get("html_processed") and not coverage.get("har"):
         base["outcome"] = "incomplete"
         base["reason"] = "empty_capture"

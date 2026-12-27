@@ -38,6 +38,8 @@ class RegulatoryAdapterTests(unittest.TestCase):
                 "Account Number,Domain Name,Status\n"
                 '"61549","casumo.com","Active"\n'
                 '"1","other.com","Active"\n'
+                '"1","casumo.com","Inactive"\n'
+                '"61549","old.example","Inactive"\n'
             ),
             "business-licence-register-trading-names.csv": (
                 "Account Number,Trading Name,Status\n"

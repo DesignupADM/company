@@ -17,11 +17,14 @@ rendered network HTML).  Discovery is deterministic and never invents URLs.
 from __future__ import annotations
 
 import html as html_lib
+import json
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import parse_qsl, urljoin, urlsplit, urlunsplit
 
+from Intelligence.capture_restrictions import iter_har_entries
+from Intelligence.loyalty import is_loyalty_path
 from Intelligence.sitemap_discovery import discover_sitemap_urls, sanitize_sitemap_url
 
 SCHEMA = "page_discovery/1"
@@ -196,6 +199,13 @@ def _classify_priority_url(
     if not segments:
         return None
     tokens = _tokens(path)
+    for local, meaning in (("uslovi", "terms"), ("nacinuplate", "payments"),
+                           ("uplate", "payments"), ("isplate", "withdrawals"),
+                           ("politikaprivatnosti", "privacy"), ("privatnost", "privacy"),
+                           ("kladjenje", "sports"), ("kazino", "casino"),
+                           ("livecasino", "live"), ("promocije", "promotions")):
+        if local in tokens:
+            tokens.add(meaning)
     if tokens & _SKIP_TOKENS:
         return None
     # Game launch/detail pages are not category/discovery pages.
@@ -231,6 +241,16 @@ def _classify_priority_url(
             "subkind": "terms",
         }
 
+    # Keep a separate slot for loyalty even under /promotions/poker/.
+    if is_loyalty_path(tokens):
+        return {
+            "category": "promotions_loyalty_tournaments",
+            "scope": "loyalty",
+            "subkind": "loyalty",
+            "score": 1 + host_penalty,
+            "matched_keywords": ["loyalty"],
+        }
+
     # 5. Payments, deposits and withdrawals.  A deposit-bonus page is a
     # promotion page, not a payment-method/payment-policy page.
     payment_tokens = tokens & {
@@ -258,11 +278,15 @@ def _classify_priority_url(
 
     # 2. Sportsbook and live betting.
     sports_tokens = tokens & {
-        "sport", "sports", "sportsbook", "prematch", "pre", "match",
+        "sport", "sports", "sportsbook", "kladjenje", "prematch", "pre", "match",
         "live", "betting", "odds",
     }
+    if tokens & {"policy", "rules", "rtp", "predictions"}:
+        return None
     if sports_tokens and not (tokens & {"casino", "roulette", "blackjack", "slots", "poker"}):
-        if "virtual" in tokens or "combo" in tokens:
+        if path_len == 1 and tokens & {"sports", "sportsbook", "kladjenje"}:
+            score = -1
+        elif "virtual" in tokens or "combo" in tokens:
             score = 4
         elif "free" in tokens:
             score = 3
@@ -292,12 +316,17 @@ def _classify_priority_url(
         }
 
     # 3. Slots and provider filters.
+    if path_len == 1 and tokens & {"casino", "kazino"}:
+        return {"category": "slots_provider_filter", "subkind": "casino_lobby",
+                "score": 2 + host_penalty, "matched_keywords": ["casino"]}
     if tokens & {"slots", "slot"}:
         provider = _provider_filter(query_keys)
         # /slots/<provider> is a provider filter page; deeper paths are game details.
+        if segments[:2] == ["casino", "category"] and path_len == 3 and segments[-1] == "slots":
+            path_len = 1
         if path_len >= 3:
             return None
-        if path_len == 2 and segments[1] not in {"topgames", "top-games", "all"}:
+        if path_len == 2 and segments[0] in {"slot", "slots"} and segments[1] not in {"topgames", "top-games", "all"}:
             provider = True
         score = 1 if provider else 0
         if path_len == 2 and segments[1] in {"topgames", "top-games"}:
@@ -413,6 +442,28 @@ def _robots_disallowed_by_category(raw_dir: Path, base_host: str) -> Dict[str, L
     return {key: sorted(values)[:10] for key, values in mapped.items()}
 
 
+def _public_config_links(raw_dir, base_host):
+    """Read public help links from a captured site configuration, never JS code."""
+    for path in sorted(raw_dir.glob("network_*.har")):
+        for entry in iter_har_entries(path):
+            url = (entry.get("request") or {}).get("url") or ""
+            if not isinstance(url, str) or not url.split("?")[0].endswith("/iParameters.json"):
+                continue
+            response = entry.get("response") or {}
+            if not _same_site(url, base_host) or response.get("status") != 200:
+                continue
+            text = (response.get("content") or {}).get("text")
+            if not isinstance(text, str) or len(text) > 500000:
+                continue
+            try:
+                config = json.loads(text)
+            except (ValueError, RecursionError):
+                continue
+            for link in re.findall(r'https://[a-zA-Z0-9.-]+/static/(?:opsti_uslovi|nacinuplate|politikaprivatnosti)/index[.]php/?(?=")', json.dumps(config)):
+                if _same_site(link, base_host):
+                    yield {"url": link, "source": "public_config", "source_file": path.name}
+
+
 def discover_priority_pages(
     raw_dir: Path,
     domain: str,
@@ -436,6 +487,10 @@ def discover_priority_pages(
         item["url"] = _normalize_url_host(item["url"], base_host)
         candidates.append(item)
 
+    for candidate in _public_config_links(raw_dir, base_host):
+        if any("/sr/pocetna" in path.read_text(errors="ignore") for path in raw_dir.glob("*.html")):
+            candidate["url"] += "?locale=sr"
+        candidates.append(candidate)
     seen = set()
     matched: Dict[str, List[Dict[str, Any]]] = {spec["category"]: [] for spec in PRIORITY_SPECS}
     for candidate in candidates:

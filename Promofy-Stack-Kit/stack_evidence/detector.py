@@ -764,6 +764,7 @@ def analyze(
     catalogue=None,
     public_games=None,
     restricted=False,
+    excluded_entries=(),
 ):
     """HTML is a rendered str. har is a local .har path. catalogue is an iterable
     of approved public display records, each with supplier and title only.
@@ -802,6 +803,7 @@ def analyze(
                 out.observe,
                 page_ref,
                 public_games=public_games,
+                excluded_entries=excluded_entries,
                 game=out.game,
                 json_matcher=_json_url_matches if JSON_RULES else None,
                 json_processor=(

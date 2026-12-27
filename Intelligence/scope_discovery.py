@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import parse_qsl, urljoin, urlsplit, urlunsplit
 
+from Intelligence.loyalty import is_loyalty_path
 from Intelligence.evidence_normalizer import build_normalized_evidence
 from Intelligence.page_discovery import discover_priority_pages
 from Intelligence.sitemap_discovery import (
@@ -180,6 +181,8 @@ def _same_site(url: str, base: str) -> bool:
 
 
 def _classify_scope(path_tokens: Set[str], text_tokens: Set[str]) -> Optional[str]:
+    if is_loyalty_path(path_tokens):
+        return "loyalty"
     for scope, keywords in _SCOPES:
         if path_tokens & keywords:
             return scope
@@ -247,6 +250,8 @@ def discover_scope_links(
         if path_tokens & _SKIP_TOKENS:
             return
         text_tokens = _tokens(anchor_text)
+        if path_tokens & {"policy", "rules", "rtp", "predictions"} and path_tokens & {"sport", "sports", "sportsbook", "live"}:
+            return
         scope = _classify_scope(path_tokens, text_tokens)
         if not scope:
             return
@@ -365,7 +370,7 @@ def build_scope_plan(
     complete_scopes = sorted({
         str(cap.get("scope") or "other")
         for cap in captures
-        if isinstance(cap, dict) and not cap.get("auxiliary") and not cap.get("restricted")
+        if isinstance(cap, dict) and not cap.get("auxiliary") and not cap.get("restricted") and cap.get("content_status") != "incomplete"
     })
     restricted_scopes = sorted({
         str(cap.get("scope") or "other")
@@ -375,7 +380,7 @@ def build_scope_plan(
     captured_urls = {
         _canonical_url(str(cap.get("page_url") or ""))
         for cap in captures
-        if isinstance(cap, dict) and cap.get("page_url")
+        if isinstance(cap, dict) and cap.get("page_url") and cap.get("content_status") != "incomplete"
     }
 
     igaming = results.get("igaming_stack") if isinstance(results.get("igaming_stack"), dict) else {}
@@ -499,7 +504,7 @@ def build_scope_plan(
             existing["triggers"].append(f"priority_page:{row.get('category')}")
             continue
         page_priority = row.get("priority")
-        priority = "high" if int(page_priority or 99) <= 4 else "medium"
+        priority = "high" if int(page_priority or 99) <= 5 else "medium"
         target = {
             "url": url,
             "scope": row.get("scope") or "other",

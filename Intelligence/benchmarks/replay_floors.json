@@ -1,0 +1,25 @@
+{
+  "mode": "entity_replay",
+  "minimum": {
+    "cases_evaluated": 15,
+    "labelled_cases": 11,
+    "provider_labelled_cases": 6,
+    "primary_entity_checks": 8,
+    "permit_holder_checks": 11,
+    "primary_entity_accuracy": 0.875,
+    "market_operator_checks": 2,
+    "market_operator_accuracy": 1.0,
+    "permit_holder_accuracy": 1.0,
+    "provider_precision": 1.0,
+    "provider_recall": 1.0,
+    "entity_precision": 1.0,
+    "entity_recall": 0.9677,
+    "license_precision": 1.0,
+    "license_recall": 0.9615,
+    "evidence_reference_coverage": 0.9375,
+    "collection_success_rate": 0.869
+  },
+  "maximum": {
+    "cross_entity_contamination_rate": 0.0
+  }
+}

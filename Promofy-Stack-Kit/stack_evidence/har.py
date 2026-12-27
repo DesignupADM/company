@@ -26,6 +26,7 @@ def harvest(
     game=None,
     json_matcher=None,
     json_processor=None,
+    excluded_entries=(),
 ):
     """One pass. Unknown and cross-page entries cannot promote a provider.
 
@@ -71,7 +72,7 @@ def harvest(
                         raise ValueError("Page count exceeds input budget")
                     if page_ref is None and len(ids | used) > 1:
                         raise ValueError("Multiple pages require a page reference")
-                    if page_ref is None or ref == page_ref:
+                    if recorded - 1 not in excluded_entries and (page_ref is None or ref == page_ref):
                         if not isinstance(entry.get("url"), str):
                             warnings.add("entry_missing_url")
                         else:

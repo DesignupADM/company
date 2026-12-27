@@ -1,0 +1,29 @@
+[
+  {
+    "domain": "cloudbet.com",
+    "holder_name": "Halcyon Super Holdings B.V.",
+    "company_id": "148526",
+    "license_number": "OGL/2024/328/0599",
+    "source_url": "https://cert.cga.cw/token?id=599",
+    "reviewed": "2026-12-26",
+    "source_method": "indexed official certificate excerpt"
+  },
+  {
+    "domain": "roobet.com",
+    "holder_name": "Raw Entertainment B.V.",
+    "company_id": "157205",
+    "license_number": "OGL/2024/687/0427",
+    "source_url": "https://cert.cga.cw/token?id=427",
+    "reviewed": "2026-12-26",
+    "source_method": "indexed official certificate excerpt"
+  },
+  {
+    "domain": "thrill.com",
+    "holder_name": "Gravity Unleashed B.V.",
+    "company_id": "165275",
+    "license_number": "OGL/2024/1052/0508",
+    "source_url": "https://cert.cga.cw/token?id=508",
+    "reviewed": "2026-12-26",
+    "source_method": "indexed official certificate excerpt"
+  }
+]

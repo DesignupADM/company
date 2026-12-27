@@ -270,6 +270,123 @@ PYTHONPATH=. python3 -m Intelligence.run_pipeline "Company" example.com --no-scr
 PYTHONPATH=. python3 -m Intelligence.run_pipeline "Company" example.com --regulatory
 ```
 
+### Report readiness
+
+For automated release, use `--require-ready`. The pipeline still writes and prints
+the report, then exits with code 3 if `final_report.json` lacks a passing
+`readiness.ready` result. By default the CLI preserves its existing exit behaviour.
+Treat older reports without this field as unchecked. `coverage.collection_success`
+only indicates that at least one substantive page completed.
+
+Read `readiness.reasons` and `readiness.failed_stages` for details. In priority order,
+the statuses are
+
+- `failed` for no completed pages or detected stage failures
+- `partial` for incomplete collection, coverage below 95%, missing terms,
+  restricted captures or an unavailable requested AI summary
+- `requires_review` for operator identity, entity warnings or licence evidence issues
+- `complete` when all automated checks pass
+
+The checks assess the evidence supplied by this run. They do not independently
+verify AI claims or establish that all licences have been discovered. Disabling
+AI explicitly with `--no-ai` permits a deterministic report to pass.
+
+### AI narrative checks
+
+After generation, the pipeline screens the English AI narrative against the
+derived report. It checks common phrasings for operator identity, UKGC permit
+numbers, holders and statuses, supplier delivery and sportsbook roles,
+commercial relationships, enforcement denials, coverage and selected counts.
+
+Generation can be `completed` while the narrative needs review. Inspect
+`claim_validation` in `ai_analysis.json` or `ai_analysis.claim_validation` in
+`final_report.json`. Findings identify a reason code, an evidence field and a
+one-based line number starting at the first line of the AI narrative (normally
+`COMPANY SNAPSHOT`). The deterministic short summary is excluded.
+
+Flagged drafts retain their text with a review notice. Missing validation on a
+completed AI run or any findings prevent readiness. Use `--require-ready` for
+automated release. A passing screen means no configured patterns raised concerns.
+Paraphrases, omissions and assertions outside these checks still need human review.
+
+### Market-specific operator identity
+
+Use `entity_resolution.market_operators` for questions about a specific market.
+Each entry records the jurisdiction, status, candidate holders, permit numbers
+and source URLs. Only a `matched` entry supplies a resolved holder for that
+market. A `conflict` requires review. A missing market means the evidence
+does not establish an operator there.
+
+The `researched_entity` field identifies the company described by the external
+profile. The legacy `primary_entity` can represent a unique registered holder
+or the explicitly named principal company. Its name alone cannot establish
+who operates every market. Domain relationships carry their own market scope.
+
+### Regression checks
+
+[GitHub Actions](.github/workflows/regression.yml) runs the three test suites
+on pushes, pull requests and manual dispatch. The benchmark CLI tests create
+two synthetic operator reports and deliberately change a permit number to
+verify that the gate catches the regression. No private captures or paid
+service credentials are required.
+
+For local runs, use Python 3.12 with the crawler and stack kit requirements
+installed, plus Playwright Chromium. From the repository root run
+
+```bash
+source company_scrapers/.venv/bin/activate
+python -m pip install -r company_scrapers/requirements.txt -r Promofy-Stack-Kit/requirements.txt
+python -m playwright install chromium
+export COMPANY_SCRAPERS_DISABLE_DOTENV=1
+python -m unittest discover -s Intelligence/tests
+(cd Promofy-Stack-Kit && python -m unittest discover -s tests)
+(cd company_scrapers && python -m unittest discover -s .)
+```
+
+With the 15 saved profiles available locally, compare current entity replay
+against the [December baseline](Intelligence/benchmarks/baseline.md).
+
+```bash
+python -m Intelligence.benchmark --replay-entities \
+  --baseline Intelligence/benchmarks/replay_floors.json \
+  --output data/benchmark_regression.json
+```
+
+Exit code 1 indicates missing reports, unavailable metrics or a regression.
+Inspect `regressions` in the output. Changes to the saved captures or labels
+can also shift scores. Review the per-domain results before updating the
+thresholds. A stable baseline can still miss release targets. Add
+`--fail-on-automated-targets` to enforce both checks.
+
+### Offline historical refresh
+
+Run `python -m Intelligence.refresh_reports` from the repository root to
+rebuild all benchmark profiles from their saved raw directories. The command
+creates a timestamped folder under `data/refreshes/`. Use `--source` to select
+another capture root or `--output` to name a new output directory. Existing
+output directories are refused. No live collection or AI generation is run.
+
+Start with `comparison.md` for the scores and links to deterministic summaries.
+Check `manifest.json` for missing inputs or processing errors. A successful
+batch means all files were generated. Check each report's readiness separately.
+The original operator directories remain in place.
+
+### Operator comparison
+
+See the [15-domain benchmark baseline](Intelligence/benchmarks/baseline.md).
+Run from the repository root with locally available reports.
+
+```bash
+python3 -m Intelligence.benchmark --output data/benchmark_saved.json
+python3 -m Intelligence.benchmark --replay-entities --output data/benchmark_replay.json --fail-on-automated-targets
+```
+
+Replay recomputes entity resolution in memory using saved analyzer results.
+Both modes apply current readiness rules. They leave operator files untouched.
+The failure flag returns 1 for missed or unavailable quality targets or missing
+reports. Population goals are tracked separately. Unlabelled dimensions return
+JSON null. The metrics include the number of cases contributing labels.
+
 ### Evidence, entity resolution, regulatory and benchmark tools
 
 ```bash

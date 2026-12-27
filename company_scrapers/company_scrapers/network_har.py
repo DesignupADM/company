@@ -246,6 +246,11 @@ def capture_har_from_cdp(
             if wait_ms:
                 page.wait_for_timeout(wait_ms)
             try:
+                try:
+                    page.wait_for_function("() => !!document.body?.innerText.trim()", timeout=min(5000, timeout_ms))
+                except Exception:
+                    # Preserve the raw response so analysis can flag an empty shell.
+                    pass
                 final_html = page.content() or ""
             except Exception:
                 final_html = ""
@@ -371,6 +376,11 @@ def capture_network_har(
                 page.wait_for_timeout(wait_ms)
 
             if write_html and html_path:
+                try:
+                    page.wait_for_function("() => !!document.body?.innerText.trim()", timeout=min(5000, timeout_ms))
+                except Exception:
+                    # Preserve the raw response so analysis can flag an empty shell.
+                    pass
                 html = page.content()
                 os.makedirs(os.path.dirname(os.path.abspath(html_path)), exist_ok=True)
                 with open(html_path, "w", encoding="utf-8") as f:

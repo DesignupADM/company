@@ -14,6 +14,8 @@ commercial relationship by themselves.
 """
 from __future__ import annotations
 
+from Intelligence.capture_restrictions import empty_app_shell, har_header_restriction_signals
+
 import html as html_lib
 import json
 import re
@@ -762,14 +764,18 @@ def extract_provider_prose_mentions(
 
 def extract_terms_findings(html: str, *, page_url: str, page_file: str) -> Dict[str, Any]:
     """Extract deterministic legal-entity / company-ID / permit mentions."""
-    if not html:
+    if not html or empty_app_shell(html):
         return {}
     clean = _SCRIPT_STYLE_RE.sub(" ", html)
     text = html_lib.unescape(_TAG_RE.sub(" ", clean))
     text = re.sub(r"\s+", " ", text)
-    company_ids = sorted(set(re.findall(r"(?<!\d)(\d{9})(?!\d)", text)))[:25]
-    permit_numbers = []
-    seen_permits = set()
+    company_ids = sorted(set(re.findall(
+        r"\b(?:ს/ნ|საიდენტიფიკაციო კოდი|matičn(?:i broj|im brojem)|"
+        r"(?:company(?: registration)?|registration|reg\.?|incorporation)\s*(?:number|no\.?|id|#))"
+        r"\s*[:#№-]?\s*([a-z]{0,4}\d[a-z0-9-]{3,23})\b", text, re.I
+    )))[:25]
+    permit_numbers = sorted(set(re.findall(r"\b(?:OGL|CGA)/\d{4}/\d+/\d+\b", text, re.I)))
+    seen_permits = set(permit_numbers)
     for raw in re.findall(r"(?<![0-9A-Za-z])(?:N\s*)?#?\d{2}-\d{2}/\d{1,6}(?!\d)", text):
         cleaned = re.sub(r"^[#Nn\s]+", "", raw).strip()
         if cleaned and cleaned not in seen_permits:
@@ -793,7 +799,7 @@ def extract_terms_findings(html: str, *, page_url: str, page_file: str) -> Dict[
     seen_latin = set()
     for match in re.finditer(
         r"\b[A-Z][A-Za-z0-9&.'-]*(?:\s+[A-Z][A-Za-z0-9&.'-]*){0,4}\s+"
-        r"(?:LLC|L\.L\.C\.?|Ltd\.?|Limited|Inc\.?|GmbH|S\.A\.?|B\.V\.?)\b",
+        r"(?:LLC|L\.L\.C\.?|Ltd\.?|Limited|Inc\.?|GmbH|S\.A\.?|B\.?V|Limitada|DOO(?: BEOGRAD)?|d\.o\.o)\b\.?",
         text,
     ):
         value = _clean_text(match.group(0))
@@ -811,6 +817,7 @@ def extract_terms_findings(html: str, *, page_url: str, page_file: str) -> Dict[
         "page_file": page_file,
         "page_url": page_url,
         "company_ids": company_ids,
+        "tax_ids": sorted(set(re.findall(r"\bPIB\s*:?\s*(\d{9})\b", text, re.I))),
         "permit_numbers": permit_numbers[:50],
         "certificate_numbers": cert_numbers,
         "legal_entity_mentions": entity_mentions[:25],
@@ -1202,13 +1209,13 @@ def _market_scope(url: str, stem: str) -> str:
 
 def _page_scope(url: str, stem: str) -> str:
     low = (url + " " + stem).casefold()
-    if re.search(r"term|condition|legal", low):
+    if re.search(r"term|condition|legal|opsti_uslovi", low):
         return "terms"
     if re.search(r"promotion|promos|bonus|offer", low):
         return "promotions"
     if re.search(r"sports|sportbook", low):
         return "sports"
-    if re.search(r"payment|payments|deposit|withdraw|cashier|wallet|banking", low):
+    if re.search(r"nacinuplate|payment|payments|deposit|withdraw|cashier|wallet|banking", low):
         return "payments"
     if re.search(r"slot|casino|live-casino|games", low):
         return "casino"
@@ -1311,7 +1318,7 @@ def extract_json_ld_entities(
                 type_counts[type_name] += 1
             org_types = {
                 "Organization", "Corporation", "LocalBusiness",
-                "OnlineBusiness", "NewsMediaOrganization", "Brand",
+                "OnlineBusiness", "NewsMediaOrganization", "Brand", "Casino",
             }
             if not org_types.intersection(types):
                 continue
@@ -1612,6 +1619,7 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
     provider_listings: List[Dict[str, Any]] = []
     game_cards: List[Dict[str, Any]] = []
     provider_filters: List[Dict[str, Any]] = []
+    operator_disclosures = []
     terms_findings: List[Dict[str, Any]] = []
     evidence_records: List[Dict[str, Any]] = []
     json_ld_blocks = 0
@@ -1663,7 +1671,14 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
             page_row["skipped_reason"] = "robots_txt_not_substantive_page"
             pages.append(page_row)
             continue
-        if _is_challenge(html):
+        if empty_app_shell(html):
+            page_row["skipped_reason"] = "empty_app_shell"
+            pages.append(page_row)
+            continue
+        if _is_challenge(html) or any(
+            signal.get("type") == "geo_blocked_header"
+            for signal in har_header_restriction_signals(html_path.with_suffix(".har"))
+        ):
             page_row["skipped_reason"] = "access_restricted"
             warnings.add("restricted_capture_skipped")
             pages.append(page_row)
@@ -1841,6 +1856,14 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
             )
             if findings_row:
                 terms_findings.append(findings_row)
+        elif "operated by" in html.casefold():
+            visible = html_lib.unescape(_TAG_RE.sub(" ", _SCRIPT_STYLE_RE.sub(" ", html)))
+            for match in re.finditer(
+                r"\boperated by\s+([^,;<>]{2,90}?),\s*registration number\s*:?\s*([A-Z0-9-]{4,24})\b",
+                re.sub(r"\s+", " ", visible), re.I,
+            ):
+                operator_disclosures.append({"name": match[1], "registration_number": match[2],
+                                             "page_file": html_path.name, "page_url": url})
         filters = extract_provider_filters(
             html,
             page_url=url,
@@ -2027,6 +2050,7 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
     }
     terms_summary = {
         "pages_checked": len(terms_findings),
+        "tax_ids": sorted({number for row in terms_findings for number in row.get("tax_ids", [])}),
         "company_ids": sorted({
             cid for row in terms_findings for cid in (row.get("company_ids") or [])
         }),
@@ -2078,6 +2102,7 @@ def analyze(raw_dir: Path) -> Dict[str, Any]:
         "structured_domain_mismatches": structured_domain_mismatches[:30],
         "provider_listings": provider_listings[:250],
         "provider_summary": provider_summary,
+        "operator_disclosures": operator_disclosures[:25],
         "terms_findings": terms_summary,
         "game_cards": game_cards[:250],
         "game_cards_summary": game_cards_summary,

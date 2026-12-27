@@ -1,7 +1,7 @@
 {
   "schema": "operator_benchmark/1",
   "name": "iGaming operator intelligence baseline",
-  "description": "Labelled operator benchmark from the staged Thrill, Roobet, OlyBet, Casumo, Lussurio and BetUS analyses. Expand to 100 manually verified diverse operator profiles.",
+  "description": "Saved operator reports. Only explicitly labelled dimensions are scored. Registry pairs check holder attribution separately from full licence inventories.",
   "targets": {
     "operator_count_target": 100,
     "provider_precision_min": 0.95,
@@ -167,7 +167,13 @@
         "RGL No. 127"
       ],
       "forbidden_entities": [],
-      "notes": "Static HTML studio directory is contextual operator disclosure, not technical SDK delivery or game-catalogue evidence; rendered network capture is Cloudflare-restricted."
+      "notes": "Static HTML studio directory is contextual operator disclosure, not technical SDK delivery or game-catalogue evidence; rendered network capture is Cloudflare-restricted.",
+      "expected_market_operators": {
+        "United Kingdom": "Recro Limited"
+      },
+      "label_sources": [
+        "https://www.gamblingcommission.gov.uk/public-register/business/detail/domain-names/61549"
+      ]
     },
     {
       "domain": "lussurio1.com",
@@ -265,6 +271,101 @@
       ],
       "forbidden_entities": [],
       "notes": "Game cards are catalogue observations; provider codes BS/DRG are operator-scoped; first-party Comm100 and frontend/analytics vendors now detected."
+    },
+    {
+      "domain": "grosvenorcasinos.com",
+      "company_name": "Grosvenor Casinos",
+      "verified_by": "source review",
+      "verified_at": "2026-12-26",
+      "label_sources": [
+        "https://www.gamblingcommission.gov.uk/public-register/business/detail/domain-names/57924/",
+        "https://www.gamblingcommission.gov.uk/public-register/business/detail/57924",
+        "https://www.gamblingcommission.gov.uk/public-register/business/detail/33465"
+      ],
+      "expected_primary_entity": "Rank Interactive (Gibraltar) Limited",
+      "expected_permit_holders": {
+        "057924-R-334666-007": "Rank Interactive (Gibraltar) Limited",
+        "033465-R-318087-012": "Gaming Group Limited"
+      },
+      "expected_market_operators": {
+        "United Kingdom": "Rank Interactive (Gibraltar) Limited"
+      }
+    },
+    {
+      "domain": "maxbet.rs",
+      "company_name": "MaxBet",
+      "verified_by": "source review",
+      "verified_at": "2026-12-26",
+      "label_sources": [
+        "https://blog.maxbet.rs/static/opsti_uslovi/index.php?locale=sr"
+      ],
+      "expected_primary_entity": "MAX BET DOO BEOGRAD"
+    },
+    {
+      "domain": "cloudbet.com",
+      "company_name": "Cloudbet",
+      "verified_by": "source review",
+      "verified_at": "2026-12-26",
+      "label_sources": [
+        "https://www.cloudbet.com/en/support/articles/107963-what-gambling-licenses-does-cloudbet-have"
+      ],
+      "expected_primary_entity": "Halcyon Super Holdings B.V.",
+      "notes": "Operator-published licence holder. No independent verification of licence status."
+    },
+    {
+      "domain": "betlive.com",
+      "company_name": "Betlive",
+      "verified_by": "source review",
+      "verified_at": "2026-12-26",
+      "label_sources": [
+        "data/regulatory/georgia/snapshots/20261226T115552Z-3a33e101/georgia_register.json",
+        "https://cdn.betlive.com/AAEAAQAAAAAAAABUAAAAJDAyZjcwM2UwLTM2ZjUtNGExNy1iZDJhLTk3ZWQwMTVkNzFkYQ"
+      ],
+      "expected_permit_holders": {
+        "19-05/390": "შპს ბეთლაივი",
+        "19-10/003": "შპს ბეთლაივი",
+        "19-11/010": "შპს ბეთლაივი",
+        "19-12/008": "შპს ბეთლაივი"
+      },
+      "notes": "Georgian registry snapshot checks permit-to-holder links only. It also supplies pipeline data, so this is a consistency check."
+    },
+    {
+      "domain": "crocobet.com",
+      "company_name": "Crocobet",
+      "verified_by": "source review",
+      "verified_at": "2026-12-26",
+      "label_sources": [
+        "data/regulatory/georgia/snapshots/20261226T115552Z-3a33e101/georgia_register.json",
+        "https://promotions.crocobet.com/egt/assets/6699322.pdf"
+      ],
+      "expected_permit_holders": {
+        "19-04/90": "შპს ფულ ჰაუსი",
+        "19-05/384": "შპს ფულ ჰაუსი",
+        "19-10/001": "შპს ფულ ჰაუსი",
+        "19-11/001": "შპს ფულ ჰაუსი",
+        "19-12/001": "შპს ფულ ჰაუსი"
+      },
+      "notes": "Georgian registry snapshot checks permit-to-holder links only. It also supplies pipeline data, so this is a consistency check."
+    },
+    {
+      "domain": "adjarabet.com",
+      "company_name": "Adjarabet",
+      "notes": "Diagnostic coverage and readiness only. No independent accuracy labels."
+    },
+    {
+      "domain": "betwhale.ag",
+      "company_name": "Betwhale",
+      "notes": "Diagnostic coverage and readiness only. No independent accuracy labels."
+    },
+    {
+      "domain": "goldennuggetcasino.com",
+      "company_name": "Golden Nugget Online Casino",
+      "notes": "Diagnostic coverage and readiness only. No independent accuracy labels."
+    },
+    {
+      "domain": "primebet.link",
+      "company_name": "Primebet",
+      "notes": "Diagnostic coverage and readiness only. No independent accuracy labels."
     }
   ]
 }

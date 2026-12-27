@@ -35,7 +35,7 @@ TECH_FINGERPRINTS: Dict[str, List[re.Pattern]] = {
         re.compile(r"/_app/immutable/", re.I),
         re.compile(r"\b__sveltekit\b", re.I),
     ],
-    "vue": [re.compile(r"vue", re.I), re.compile(r"__vue__", re.I)],
+    "vue": [re.compile(r"\bvue(?:\.runtime|\.global)?(?:\.min)?\.js\b|__VUE_APP__|data-v-app", re.I), re.compile(r"__vue__", re.I)],
     "angular": [re.compile(r"angular", re.I), re.compile(r"ng-version", re.I)],
     "django": [re.compile(r"Django", re.I), re.compile(r"csrftoken", re.I), re.compile(r"django/", re.I)],
     "flask": [re.compile(r"Flask", re.I), re.compile(r"Werkzeug", re.I)],

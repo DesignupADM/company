@@ -132,6 +132,12 @@ def _same_site(url: str, base_netloc: str) -> bool:
 
 
 def _classify_scope(path_tokens: set[str], text_tokens: set[str]) -> str | None:
+    # Mirror Intelligence.loyalty when running Scrapy standalone.
+    if "loyalty" in path_tokens and not (
+        path_tokens & {"terms", "conditions", "privacy", "cookies", "cookie", "legal",
+                       "game", "deposit", "withdrawal", "payments"}
+    ):
+        return "loyalty"
     for scope, keywords in _SCOPES:
         if path_tokens & keywords:
             return scope
@@ -292,7 +298,7 @@ class CompanySpider(scrapy.Spider):
         self.start_url = ""
         self.max_scoped_pages = 5
         self.follow_scoped_links = True
-        self.target_urls: list[tuple[str, str]] = []
+        self.target_urls: list[dict[str, str]] = []
         self.targeted_only = False
         self.sitemap_discovery_enabled = True
         self.sitemap_max_files = 8

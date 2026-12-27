@@ -8,21 +8,24 @@ measures substantive collection coverage (excluding robots.txt).
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import json
 import re
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
-SCHEMA = "benchmark_result/1"
+from Intelligence.readiness import assess_readiness
+
+SCHEMA = "benchmark_result/2"
 DATASET_SCHEMA = "operator_benchmark/1"
 
 
 def _norm(value: Any) -> str:
-    return " ".join(re.findall(r"[a-z0-9]+", str(value or "").casefold()))
+    return " ".join(re.findall(r"[^\W_]+", str(value or "").casefold()))
 
 
 def _compact(value: Any) -> str:
-    return re.sub(r"[^a-z0-9]+", "", str(value or "").casefold())
+    return re.sub(r"[\W_]+", "", str(value or "").casefold())
 
 
 def _unique(values: Iterable[Any]) -> List[str]:
@@ -84,17 +87,29 @@ def _set_metrics(expected: Set[str], detected: Set[str]) -> Dict[str, Any]:
 
 
 def _license_matches(expected: str, detected: str) -> bool:
-    exp = _compact(expected)
-    det = _compact(detected)
-    if not exp or not det:
+    # Match whole IDs in annotated or comma-separated research claims.
+    # A shorter prefix, such as a regulator account, is not a permit.
+    value = expected.strip()
+    if not value:
         return False
-    if exp == det:
-        return True
-    if len(exp) >= 3 and exp in det:
-        return True
-    if len(det) >= 3 and det in exp:
-        return True
-    return False
+    pattern = re.escape(value).replace(r"\ ", r"\s*")
+    return bool(re.search(r"(?<![\w/-])" + pattern + r"(?![\w/-])", detected, re.I))
+
+
+def _holder_checks(case, entity):
+    checks = []
+    for number, expected in (case.get("expected_permit_holders") or {}).items():
+        holders = sorted({
+            row["holder_name"] for row in entity.get("licenses") or []
+            if row.get("verification_status") == "official_register_match"
+            and row.get("holder_entity_id") and row.get("holder_name")
+            and not row.get("review_required")
+            and (row.get("official_source_url") or row.get("source_url"))
+            and _license_matches(number, str(row.get("license_number") or ""))
+        })
+        checks.append({"number": number, "expected": expected, "detected": holders,
+                       "matched": {_norm(name) for name in holders} == {_norm(expected)}})
+    return checks
 
 
 def _license_metrics(expected: List[str], detected: List[str]) -> Dict[str, Any]:
@@ -154,7 +169,7 @@ def _evidence_coverage(
     detected_providers: Set[str],
     entity_names: List[str],
     license_numbers: List[str],
-) -> Tuple[float, Dict[str, int]]:
+) -> Tuple[Optional[float], Dict[str, int]]:
     entity = report.get("entity_resolution") if isinstance(report.get("entity_resolution"), dict) else {}
     ledger = entity.get("evidence_ledger") if isinstance(entity.get("evidence_ledger"), list) else []
     evidence_providers = set()
@@ -175,7 +190,9 @@ def _evidence_coverage(
         if claim_type == "legal_entity":
             evidence_entity_ids.add(str(record.get("entity_id") or ""))
         if claim_type == "holds_license":
-            evidence_license_values.append(_compact(claim_value))
+            value = claim_value.get("target") if isinstance(claim_value, dict) else claim_value
+            if value:
+                evidence_license_values.append(str(value))
     covered = 0
     total = 0
     for provider in detected_providers:
@@ -190,16 +207,15 @@ def _evidence_coverage(
             covered += 1
     for number in license_numbers:
         total += 1
-        compact = _compact(number)
-        if any(compact in item or item in compact for item in evidence_license_values if compact and item):
+        if any(_license_matches(number, item) for item in evidence_license_values):
             covered += 1
         elif any(
             isinstance(row, dict) and _license_matches(str(row.get("license_number") or ""), number) and row.get("source_url")
             for row in (entity.get("licenses") or [])
         ):
             covered += 1
-    rate = 1.0 if total == 0 else covered / total
-    return round(rate, 4), {"covered": covered, "total": total}
+    rate = round(covered / total, 4) if total else None
+    return rate, {"covered": covered, "total": total}
 
 
 def evaluate_case(case: Dict[str, Any], report: Dict[str, Any]) -> Dict[str, Any]:
@@ -225,6 +241,18 @@ def evaluate_case(case: Dict[str, Any], report: Dict[str, Any]) -> Dict[str, Any
     if expected_primary:
         primary_match = _norm(expected_primary) == _norm(primary.get("name"))
 
+    market_checks = []
+    for market, expected in (case.get("expected_market_operators") or {}).items():
+        matches = [row for row in entity.get("market_operators") or []
+                   if _norm(row.get("jurisdiction")) == _norm(market)]
+        detected = matches[0].get("holder_name") if len(matches) == 1 else None
+        market_checks.append({
+            "jurisdiction": market, "expected": expected, "detected": detected,
+            "matched": bool(detected and _norm(detected) == _norm(expected)
+                            and matches[0].get("status") == "matched"
+                            and matches[0].get("holder_entity_id") and matches[0].get("source_urls")),
+        })
+
     detected_entity_names = [
         str(row.get("name") or "")
         for row in (entity.get("entities") or [])
@@ -248,6 +276,7 @@ def evaluate_case(case: Dict[str, Any], report: Dict[str, Any]) -> Dict[str, Any
         for row in (regulatory.get("records") or [])
         if isinstance(row, dict) and str(row.get("license_number") or "").strip()
     )
+    detected_licenses = _unique(detected_licenses)
     license_metrics = None
     if "expected_licenses" in case:
         license_metrics = _license_metrics(
@@ -270,6 +299,10 @@ def evaluate_case(case: Dict[str, Any], report: Dict[str, Any]) -> Dict[str, Any
         "verified_at": case.get("verified_at"),
         "provider_metrics": provider_metrics,
         "contextual_provider_metrics": contextual_metrics,
+        "label_sources": case.get("label_sources", []),
+        "market_operator_checks": market_checks,
+        "permit_holder_checks": _holder_checks(case, entity),
+        "readiness": assess_readiness(report, (report.get("readiness") or {}).get("failed_stages", [])),
         "primary_entity_expected": expected_primary,
         "primary_entity_detected": primary.get("name"),
         "primary_entity_match": primary_match,
@@ -326,10 +359,12 @@ def evaluate_dataset(
     cases = dataset.get("cases") if isinstance(dataset.get("cases"), list) else []
     case_results: List[Dict[str, Any]] = []
     missing_reports: List[str] = []
+    seen = set()
     for case in cases:
-        if not isinstance(case, dict):
-            continue
-        domain = str(case.get("domain") or "")
+        domain = str(case.get("domain") or "").strip().lower()
+        if not domain or domain in seen:
+            raise ValueError(f"Missing or duplicate benchmark domain: {domain}")
+        seen.add(domain)
         report = reports.get(domain)
         if not isinstance(report, dict):
             missing_reports.append(domain)
@@ -342,11 +377,11 @@ def evaluate_dataset(
     license_agg = _aggregate_set_metrics([row.get("license_metrics") for row in case_results])
     checked_forbidden = sum(row["cross_entity_contamination"]["checked"] for row in case_results)
     contaminated = sum(row["cross_entity_contamination"]["contaminated"] for row in case_results)
-    contamination_rate = round(contaminated / checked_forbidden, 4) if checked_forbidden else 0.0
+    contamination_rate = round(contaminated / checked_forbidden, 4) if checked_forbidden else None
 
     evidence_covered = sum(row["evidence_counts"]["covered"] for row in case_results)
     evidence_total = sum(row["evidence_counts"]["total"] for row in case_results)
-    evidence_rate = round(evidence_covered / evidence_total, 4) if evidence_total else 1.0
+    evidence_rate = round(evidence_covered / evidence_total, 4) if evidence_total else None
     total_substantive = sum(row["coverage"]["substantive_pages_total"] for row in case_results)
     completed_substantive = sum(row["coverage"]["substantive_pages_completed"] for row in case_results)
     collection_rate = round(completed_substantive / total_substantive, 4) if total_substantive else 0.0
@@ -355,25 +390,47 @@ def evaluate_dataset(
     ]
     primary_accuracy = (
         round(sum(1 for row in primary_checks if row["primary_entity_match"]) / len(primary_checks), 4)
-        if primary_checks else 1.0
+        if primary_checks else None
     )
 
-    entity_precision = entity_agg["precision"] if entity_agg else 1.0
-    license_precision = license_agg["precision"] if license_agg else 1.0
-    licence_entity_precision = round(min(entity_precision, license_precision), 4)
+    entity_precision = entity_agg["precision"] if entity_agg else None
+    license_precision = license_agg["precision"] if license_agg else None
+    licence_entity_precision = min(entity_precision, license_precision) if entity_agg and license_agg else None
+    markets = [check for row in case_results for check in row["market_operator_checks"]]
+    holders = [check for row in case_results for check in row["permit_holder_checks"]]
+    labelled = sum(any(row.get(key) is not None for key in (
+        "provider_metrics", "contextual_provider_metrics", "entity_metrics",
+        "license_metrics", "primary_entity_match"
+    )) or bool(row["permit_holder_checks"] or row["market_operator_checks"]) for row in case_results)
     metrics = {
+        "labelled_cases": labelled,
+        "primary_entity_checks": len(primary_checks),
+        "market_operator_checks": len(markets),
+        "market_operator_accuracy": round(sum(check["matched"] for check in markets) / len(markets), 4) if markets else None,
+        "permit_holder_checks": len(holders),
+        "permit_holder_matches": sum(check["matched"] for check in holders),
+        "permit_holder_accuracy": round(sum(check["matched"] for check in holders) / len(holders), 4) if holders else None,
+        "provider_labelled_cases": sum(row["provider_metrics"] is not None for row in case_results),
+        "provider_counts": provider_agg,
+        "coverage_statuses": dict(Counter(row["coverage"]["status"] or "unknown" for row in case_results)),
+        "readiness_statuses": dict(Counter(row["readiness"]["status"] for row in case_results)),
+        "pages_completed": completed_substantive,
+        "pages_total": total_substantive,
+        "evidence_total": evidence_total,
+        "evidence_covered": evidence_covered,
+
         "cases_evaluated": len(case_results),
         "cases_requested": len(cases),
         "missing_reports": sorted(missing_reports),
-        "provider_precision": provider_agg["precision"] if provider_agg else 1.0,
-        "provider_recall": provider_agg["recall"] if provider_agg else 1.0,
+        "provider_precision": provider_agg["precision"] if provider_agg else None,
+        "provider_recall": provider_agg["recall"] if provider_agg else None,
         "contextual_registry_provider_precision": contextual_agg["precision"] if contextual_agg else None,
         "contextual_registry_provider_recall": contextual_agg["recall"] if contextual_agg else None,
         "entity_precision": entity_precision,
-        "entity_recall": entity_agg["recall"] if entity_agg else 1.0,
+        "entity_recall": entity_agg["recall"] if entity_agg else None,
         "primary_entity_accuracy": primary_accuracy,
         "license_precision": license_precision,
-        "license_recall": license_agg["recall"] if license_agg else 1.0,
+        "license_recall": license_agg["recall"] if license_agg else None,
         "licence_and_entity_matching_precision": licence_entity_precision,
         "cross_entity_contamination_rate": contamination_rate,
         "evidence_reference_coverage": evidence_rate,
@@ -382,6 +439,9 @@ def evaluate_dataset(
     targets = dataset.get("targets") if isinstance(dataset.get("targets"), dict) else {}
     checks: Dict[str, Dict[str, Any]] = {}
     comparison_map = {
+        "market_operator_accuracy_min": ("market_operator_accuracy", "min"),
+        "permit_holder_accuracy_min": ("permit_holder_accuracy", "min"),
+        "primary_entity_accuracy_min": ("primary_entity_accuracy", "min"),
         "provider_precision_min": ("provider_precision", "min"),
         "provider_recall_min": ("provider_recall", "min"),
         "licence_and_entity_matching_precision_min": ("licence_and_entity_matching_precision", "min"),
@@ -394,20 +454,20 @@ def evaluate_dataset(
             continue
         threshold = targets[target_key]
         value = metrics.get(metric_key, 0.0)
-        passed = value >= threshold if direction == "min" else value <= threshold
+        passed = value is not None and (value >= threshold if direction == "min" else value <= threshold)
         checks[metric_key] = {
             "value": value,
             "threshold": threshold,
-            "direction": f">={direction}" if direction == "min" else f"<={direction}",
+            "direction": ">=" if direction == "min" else "<=",
             "passed": bool(passed),
         }
     if "operator_count_target" in targets:
         target_count = int(targets["operator_count_target"])
         checks["operator_count"] = {
-            "value": len(case_results),
+            "value": labelled,
             "threshold": target_count,
             "direction": ">=",
-            "passed": len(case_results) >= target_count,
+            "passed": labelled >= target_count,
         }
     if "initial_database_size_target" in targets:
         target_size = int(targets["initial_database_size_target"])
@@ -418,6 +478,8 @@ def evaluate_dataset(
             "passed": len(case_results) >= target_size,
         }
 
+    quality_checks = [item["passed"] for key, item in checks.items()
+                      if key not in {"operator_count", "initial_database_size"}]
     return {
         "schema": SCHEMA,
         "dataset": dataset.get("name") or "operator_benchmark",
@@ -426,9 +488,10 @@ def evaluate_dataset(
         ).isoformat(),
         "metrics": metrics,
         "target_checks": checks,
-        "all_automated_targets_passed": all(
-            item["passed"] for key, item in checks.items() if key not in {"operator_count", "initial_database_size"}
-        ) if checks else None,
+        "all_automated_targets_passed": (
+            False if missing_reports or not case_results
+            else all(quality_checks) if quality_checks else None
+        ),
         "cases": case_results,
         "missing_reports": sorted(missing_reports),
     }
@@ -450,6 +513,21 @@ def load_reports(reports_root: Path) -> Dict[str, Dict[str, Any]]:
     return reports
 
 
+def check_baseline(result: Dict[str, Any], baseline: Dict[str, Any]) -> List[str]:
+    """Compare like-for-like benchmark modes without relaxing release targets."""
+    if baseline.get("mode") != result["mode"]:
+        raise ValueError("Benchmark mode differs from baseline")
+    failures = [f"Missing report: {domain}" for domain in result["missing_reports"]]
+    if not baseline.get("minimum") and not baseline.get("maximum"):
+        raise ValueError("Baseline has no metric thresholds")
+    for direction in ("minimum", "maximum"):
+        for metric, threshold in baseline.get(direction, {}).items():
+            value = result["metrics"].get(metric)
+            if value is None or (value < threshold if direction == "minimum" else value > threshold):
+                failures.append(f"{metric} = {value}, {direction} = {threshold}")
+    return failures
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Evaluate operator intelligence reports against a labelled benchmark")
     parser.add_argument(
@@ -458,17 +536,41 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     parser.add_argument("--reports-root", default="data")
     parser.add_argument("--output", default="data/benchmark_results.json")
+    parser.add_argument("--replay-entities", action="store_true",
+                        help="Recompute entity resolution in memory using saved analyzer inputs")
+    parser.add_argument("--baseline", type=Path,
+                        help="Fail for missing reports or regressions against saved metric thresholds")
     parser.add_argument("--fail-on-automated-targets", action="store_true")
     args = parser.parse_args(argv)
 
     dataset = json.loads(Path(args.dataset).read_text(encoding="utf-8"))
     reports = load_reports(Path(args.reports_root))
+    replayed = []
+    if args.replay_entities:
+        from Intelligence.entity_resolution import build_entity_resolution
+
+        for case in dataset["cases"]:
+            domain = case["domain"]
+            report = reports.get(domain)
+            if report and (report.get("exa_research") or report.get("regulatory")):
+                report["entity_resolution"] = build_entity_resolution(
+                    case.get("company_name") or domain, domain, report,
+                    observed_at=(report.get("metadata") or {}).get("generated_at"),
+                )
+                replayed.append(domain)
     result = evaluate_dataset(dataset, reports)
+    result["mode"] = "entity_replay" if args.replay_entities else "saved_reports"
+    result["replayed_domains"] = replayed
+    if args.baseline:
+        baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
+        result["regressions"] = check_baseline(result, baseline)
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
     print(json.dumps(result, indent=2, default=str))
-    if args.fail_on_automated_targets and result.get("all_automated_targets_passed") is False:
+    if result.get("regressions"):
+        return 1
+    if args.fail_on_automated_targets and result.get("all_automated_targets_passed") is not True:
         return 1
     return 0
 

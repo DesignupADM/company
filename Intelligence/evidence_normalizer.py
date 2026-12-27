@@ -25,9 +25,10 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 from urllib.parse import parse_qsl, urlsplit
 
+from Intelligence.loyalty import is_loyalty_path
 from Intelligence.capture_restrictions import (
-    har_header_restriction_signals,
-    restriction_warning_codes,
+    assess_har,
+    empty_app_shell,
 )
 
 SCHEMA = "evidence_normalized/1"
@@ -48,8 +49,8 @@ _MAX_RECORDS = 3000
 _MAX_PATH = 400
 
 _SCOPE_KEYWORDS = (
-    ("payments", ("payments", "payment", "deposit", "deposits", "withdraw", "withdrawals", "withdrawal", "cashier", "wallet", "banking", "payout")),
-    ("terms", ("terms", "conditions", "legal", "privacy", "cookie", "cookies", "subprocessor")),
+    ("payments", ("nacinuplate", "payments", "payment", "deposit", "deposits", "withdraw", "withdrawals", "withdrawal", "cashier", "wallet", "banking", "payout")),
+    ("terms", ("uslovi", "terms", "conditions", "legal", "privacy", "cookie", "cookies", "subprocessor")),
     ("promotions", ("promotion", "promotions", "promos", "bonus", "bonuses", "offer", "offers", "promo")),
     ("sports", ("sports", "sport", "sportsbook", "betting", "odds")),
     ("loyalty", ("loyalty", "vip", "rewards", "gamification")),
@@ -134,6 +135,8 @@ def infer_scope(url: str, stem: str, domain: str = "") -> str:
     except ValueError:
         path = ""
     path_tokens = set(re.findall(r"[a-z0-9]+", (path or "").casefold()))
+    if is_loyalty_path(path_tokens):
+        return "loyalty"
     for scope, keywords in _SCOPE_KEYWORDS:
         if path_tokens & set(keywords):
             return scope
@@ -141,6 +144,8 @@ def infer_scope(url: str, stem: str, domain: str = "") -> str:
     if domain:
         tokens.discard(domain.casefold())
     tokens -= path_tokens
+    if is_loyalty_path(tokens):
+        return "loyalty"
     for scope, keywords in _SCOPE_KEYWORDS:
         if tokens & set(keywords):
             return scope
@@ -353,21 +358,27 @@ def build_normalized_evidence(
 
         entry_manifest = _manifest_entry(manifest, har_path.name if har_path else stem, stem)
         robots = _is_robots(stem, html)
-        header_signals = har_header_restriction_signals(har_path)
+        restrictions = assess_har(entries, domain)
+        header_signals = restrictions.signals
+        if restrictions.excluded:
+            entries = [entry for i, entry in enumerate(entries) if i not in restrictions.excluded]
         restricted = (
             bool(entry_manifest.get("restricted"))
             or _is_restricted(html)
-            or bool(header_signals)
+            or restrictions.restricted
+            or (bool(header_signals) and not html.strip())
         )
         if robots:
             content_status = "auxiliary"
         elif restricted:
             content_status = "restricted"
+        elif empty_app_shell(html):
+            content_status = "incomplete"
         elif html_path is not None and not html_path.exists():
             content_status = "incomplete"
         elif html_path is None and not entries:
             content_status = "incomplete"
-        elif html_path is None and entries:
+        elif (html_path is None and entries) or restrictions.excluded:
             content_status = "partial"
         else:
             content_status = "complete"
@@ -416,10 +427,11 @@ def build_normalized_evidence(
             "observed_at": observed_at,
             "html_title": _document_title(html) if html else "",
             "har_entry_count": len(entries),
-            "warnings": restriction_warning_codes(header_signals),
+            "excluded_request_count": len(restrictions.excluded),
+            "warnings": restrictions.warnings(),
         })
         if header_signals:
-            warnings.update(restriction_warning_codes(header_signals))
+            warnings.update(restrictions.warnings())
         if not robots:
             scopes[scope] += 1
 

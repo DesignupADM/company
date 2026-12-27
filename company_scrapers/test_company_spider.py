@@ -30,7 +30,7 @@ HOME_HTML = """<!doctype html>
 <a href="/casino">Casino</a>
 <a href="/sports">Sports</a>
 <a href="/promotions">Promotions</a>
-<a href="/loyalty">Loyalty</a>
+<a href="/promotions/poker/loyalty-club">Loyalty</a>
 <a href="/terms-and-conditions">Terms and Conditions</a>
 <a href="/about">About us</a>
 <a href="/login/casino">Login</a>
@@ -41,17 +41,20 @@ HOME_HTML = """<!doctype html>
 
 class _Handler(BaseHTTPRequestHandler):
     hits = {}
+    browser_hits = {}
 
     def do_GET(self):
         path = urlparse(self.path).path
         _Handler.hits[path] = _Handler.hits.get(path, 0) + 1
+        if self.headers.get("Sec-Fetch-Mode") == "navigate":
+            _Handler.browser_hits[path] = _Handler.browser_hits.get(path, 0) + 1
         if path == "/":
             body = HOME_HTML
         elif path in {
             "/casino",
             "/sports",
             "/promotions",
-            "/loyalty",
+            "/promotions/poker/loyalty-club",
             "/terms-and-conditions",
         }:
             title = path.strip("/").replace("-", " ").title()
@@ -110,7 +113,7 @@ class CompanySpiderConfigTests(unittest.TestCase):
         targeted._configure()
         self.assertEqual(
             targeted.target_urls,
-            [("https://example.com/odds/", "sports")],
+            [{"url": "https://example.com/odds/", "scope": "sports"}],
         )
 
 
@@ -128,7 +131,10 @@ class CompanySpiderScopedLinkTests(unittest.TestCase):
             "</body></html>"
         )
         response = HtmlResponse("https://example.com/", body=html.encode())
-        links = dict((scope, url) for url, scope in spider._scoped_links(response))
+        links = {}
+        for url, scope, source in spider._scoped_links(response):
+            self.assertEqual(source, "html_anchor")
+            links[scope] = url
         self.assertEqual(links["casino"], "https://example.com/online-casino/")
         self.assertEqual(links["sports"], "https://example.com/sportsbook/")
 
@@ -207,10 +213,11 @@ class CompanySpiderCrawlTests(unittest.TestCase):
                 "/casino",
                 "/sports",
                 "/promotions",
-                "/loyalty",
+                "/promotions/poker/loyalty-club",
                 "/terms-and-conditions",
             },
         )
+        self.assertEqual(len(items), len(by_path))
         self.assertEqual(by_path["/"]["scope"], "home")
         self.assertEqual(by_path["/"]["title"], "Home Page")
         self.assertEqual(by_path["/"]["meta_description"], "Fixture homepage")
@@ -219,7 +226,7 @@ class CompanySpiderCrawlTests(unittest.TestCase):
         self.assertEqual(by_path["/casino"]["scope"], "casino")
         self.assertEqual(by_path["/sports"]["scope"], "sports")
         self.assertEqual(by_path["/promotions"]["scope"], "promotions")
-        self.assertEqual(by_path["/loyalty"]["scope"], "loyalty")
+        self.assertEqual(by_path["/promotions/poker/loyalty-club"]["scope"], "loyalty")
         self.assertEqual(by_path["/terms-and-conditions"]["scope"], "terms")
 
         # Non-scope, login, and external links are not crawled.
@@ -229,12 +236,13 @@ class CompanySpiderCrawlTests(unittest.TestCase):
             "/casino",
             "/sports",
             "/promotions",
-            "/loyalty",
+            "/promotions/poker/loyalty-club",
             "/terms-and-conditions",
         ):
-            self.assertEqual(_Handler.hits.get(scoped_path), 1)
-        # NetworkHarExtension's Playwright capture may request the homepage
-        # again, so only require that the homepage was fetched at least once.
+            # Playwright may navigate to each page for network HAR capture.
+            visits = _Handler.browser_hits.get(scoped_path, 0)
+            self.assertLessEqual(visits, 1, scoped_path)
+            self.assertEqual(_Handler.hits.get(scoped_path), 1 + visits, scoped_path)
         self.assertGreaterEqual(_Handler.hits.get("/", 0), 1)
         self.assertGreaterEqual(sum(_Handler.hits.values()), 6)
 

@@ -10,7 +10,9 @@ from __future__ import annotations
 import ast
 import json
 import re
+from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 from typing import Any, Dict, Iterable, List, Optional
 
 _HAR_LOG_PREFIX_RE = re.compile(rb'^\s*(?:\xef\xbb\xbf)?\{\s*"log"\s*:')
@@ -100,41 +102,111 @@ def _signal_for_header(name: str, value: Any) -> Optional[Dict[str, Any]]:
     return None
 
 
-def har_header_restriction_signals(har_path: Optional[Path]) -> List[Dict[str, Any]]:
-    """Return deduplicated fixed restriction signals found in HAR responses."""
-    if har_path is None:
-        return []
-    signals: List[Dict[str, Any]] = []
-    seen = set()
+@dataclass
+class HarRestrictions:
+    signals: List[Dict[str, Any]] = field(default_factory=list)
+    excluded: set[int] = field(default_factory=set)
+    restricted: bool = False
+    recovered: bool = False
+
+    def warnings(self):
+        codes = restriction_warning_codes(self.signals)
+        if self.excluded and not self.restricted:
+            codes.append("challenged_requests_excluded")
+        if self.recovered:
+            codes.append("document_recovered")
+        return codes
+
+
+def _document_key(entry, domain):
+    request = entry.get("request") or {}
+    if not isinstance(request, dict):
+        return None
+    headers = request.get("headers")
+    if isinstance(headers, list) and any(
+        isinstance(h, dict) and str(h.get("name")).lower() == "sec-fetch-dest"
+        and _header_text(h.get("value")).lower() in {"iframe", "frame"}
+        for h in headers
+    ):
+        return None
     try:
-        for entry in iter_har_entries(Path(har_path)):
-            response = entry.get("response")
-            if not isinstance(response, dict):
+        url = urlsplit(request.get("url") or "")
+        host = (url.hostname or "").rstrip(".").removeprefix("www.")
+        if not host or host != domain.lower().rstrip(".").removeprefix("www."):
+            return None
+        if url.scheme not in ("http", "https"):
+            return None
+        return (entry.get("pageref"), url.scheme, host, url.port, url.path or "/", url.query)
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+def assess_har(entries, domain):
+    """Distinguish blocked pages from challenged requests in an existing HAR.
+
+    Treat unknown scopes and geographic blocks conservatively. Only a later
+    successful HTML document for the same page can supersede a challenge.
+    """
+    result = HarRestrictions()
+    document = None
+    successful = False
+    pending = False
+    for index, entry in enumerate(entries):
+        response = entry.get("response")
+        if not isinstance(response, dict):
+            continue
+        kind = str(entry.get("_resourceType") or "").lower()
+        challenged = False
+        headers = response.get("headers")
+        for header in headers if isinstance(headers, list) else ():
+            if not isinstance(header, dict):
                 continue
-            headers = response.get("headers")
-            if not isinstance(headers, list):
+            signal = _signal_for_header(header.get("name"), header.get("value"))
+            if not signal:
                 continue
-            for header in headers:
-                if not isinstance(header, dict):
-                    continue
-                signal = _signal_for_header(
-                    str(header.get("name") or ""), header.get("value")
-                )
-                if signal is None:
-                    continue
-                key = (
-                    signal.get("type"),
-                    signal.get("header"),
-                    signal.get("country"),
-                    signal.get("value"),
-                )
-                if key in seen:
-                    continue
-                seen.add(key)
-                signals.append(signal)
-    except Exception:  # noqa: BLE001 - never expose raw content
-        return []
-    return signals
+            if signal not in result.signals:
+                result.signals.append(signal)
+            result.excluded.add(index)
+            if signal["type"] == "geo_blocked_header":
+                result.restricted = True
+            else:
+                challenged = True
+
+        if kind != "document":
+            if challenged and kind not in {
+                "fetch", "xhr", "manifest", "image", "script", "font", "stylesheet",
+                "media", "other", "ping", "preflight",
+            }:
+                result.restricted = True
+            continue
+
+        key = _document_key(entry, domain)
+        if challenged:
+            if key is None or (document is not None and key != document):
+                result.restricted = True
+            document = key
+            pending = True
+            successful = False
+        elif key is not None and (document is None or document == key):
+            content = response.get("content")
+            if not isinstance(content, dict):
+                continue
+            mime = str(content.get("mimeType") or "").split(";")[0].strip().lower()
+            if response.get("status") == 200 and mime in ("text/html", "application/xhtml+xml"):
+                document = key
+                successful = True
+                if pending:
+                    result.excluded.update(range(index))
+                    result.recovered = True
+                    pending = False
+    if result.signals and (pending or not successful):
+        result.restricted = True
+    return result
+
+
+def har_header_restriction_signals(har_path: Optional[Path]) -> List[Dict[str, Any]]:
+    """Return fixed signals without URLs or raw header values."""
+    return assess_har(iter_har_entries(har_path), "").signals if har_path else []
 
 
 def restriction_warning_codes(signals: Iterable[Dict[str, Any]]) -> List[str]:
@@ -147,3 +219,14 @@ def restriction_warning_codes(signals: Iterable[Dict[str, Any]]) -> List[str]:
         elif signal.get("type") == "challenge_header":
             codes.append("challenge_response_header")
     return sorted(set(codes))
+
+
+def empty_app_shell(html: str) -> bool:
+    """A JS bootstrap with no body text is not a collected content page."""
+    if not html or not re.search(r"__sveltekit|/_app/immutable/|<app-root|id=[\"'](?:root|__next)[\"']", html, re.I):
+        return False
+    body = re.search(r"<body\b[^>]*>(.*?)</body>", html, re.S | re.I)
+    if not body:
+        return False
+    text = re.sub(r"<!--.*?-->|<(script|style|noscript)\b[^>]*>.*?</\1>", " ", body[1], flags=re.I | re.S)
+    return not re.sub(r"<[^>]*>|&nbsp;", " ", text).strip()
