@@ -8,6 +8,9 @@ default alongside the normal Scrapy crawl.
 
 import base64
 import json
+from pathlib import Path
+from .capture_profile import PROFILE_VERSION, context_options, launch_browser
+
 import logging
 import os
 import time
@@ -36,7 +39,7 @@ def redact_url(url: str) -> str:
     redacted = []
     changed = False
     for key, value in pairs:
-        if key.casefold() in _SENSITIVE_QUERY_KEYS:
+        if key.casefold() in _SENSITIVE_QUERY_KEYS or key.casefold().startswith("__cf_chl_"):
             redacted.append((key, "[REDACTED]"))
             changed = True
         else:
@@ -247,7 +250,8 @@ def capture_har_from_cdp(
                 page.wait_for_timeout(wait_ms)
             try:
                 try:
-                    page.wait_for_function("() => !!document.body?.innerText.trim()", timeout=min(5000, timeout_ms))
+                    if not restricted and wait_ms:
+                        page.wait_for_function("() => !!document.body?.innerText.trim()", timeout=min(5000, timeout_ms))
                 except Exception:
                     # Preserve the raw response so analysis can flag an empty shell.
                     pass
@@ -311,6 +315,10 @@ def capture_network_har(
     har_content: str = "embed",
     ignore_https_errors: bool = False,
     write_html: bool = True,
+    backend: str = "playwright",
+    state_path: str = None,
+    save_state_path: str = None,
+    binary_location: str = None,
 ) -> dict:
     """Load *url* in Chromium and record a complete HAR file.
 
@@ -334,23 +342,15 @@ def capture_network_har(
     if proxy_cfg:
         context_kwargs["proxy"] = proxy_cfg
 
-    if session:
-        fp = session.get("fingerprint") or {}
-        ua = session.get("user_agent") or fp.get("user_agent")
-        if ua:
-            context_kwargs["user_agent"] = ua
-        if fp.get("viewport"):
-            context_kwargs["viewport"] = fp["viewport"]
-        if fp.get("locale"):
-            context_kwargs["locale"] = fp["locale"]
-        if fp.get("timezone"):
-            context_kwargs["timezone_id"] = fp["timezone"]
-
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=headless)
+    profile = context_options()
+    context_kwargs.update(profile)
+    state = state_path or (session or {}).get("storage_state")
+    if state:
+        context_kwargs["storage_state"] = state
+    with sync_playwright() as p, launch_browser(p, backend, headless, binary_location) as browser:
         context = browser.new_context(**context_kwargs)
         try:
-            if session:
+            if session and not state:
                 cookies = session.get("cookies") or {}
                 if isinstance(cookies, dict) and cookies:
                     origin = f"{parsed.scheme}://{parsed.netloc}"
@@ -360,13 +360,30 @@ def capture_network_har(
                     ])
 
             page = context.new_page()
-            page.goto(url, wait_until=wait_until, timeout=timeout_ms)
+            response = page.goto(url, wait_until=wait_until, timeout=timeout_ms)
 
-            if solve:
+            status = response.status if response else None
+            restricted = bool(response and (
+                status in {401, 403, 429, 451} or response.header_value("cf-mitigated") == "challenge"
+            ))
+            if not restricted:
+                from scrapy.http import HtmlResponse
+                from .challenges import is_challenge_response
+                restricted = is_challenge_response(HtmlResponse(
+                    page.url, status=status or 200, body=page.content().encode(), encoding="utf-8"
+                ))
+            metadata = {
+                "profile_version": PROFILE_VERSION, "backend": backend,
+                "engine": "chromium", "browser_version": browser.version,
+                "headless": headless, "settings": profile, "status": status,
+                "restricted": restricted, "final_url": redact_url(page.url),
+                **page.evaluate("() => ({user_agent: navigator.userAgent, platform: navigator.platform})"),
+            }
+            if solve and not restricted:
                 input(">>> Solve the challenge in the browser, then press ENTER to finish... <<<\n")
 
             # Trigger lazy-loaded / interaction-deferred scripts (e.g. WP Rocket)
-            if scroll:
+            if scroll and not restricted:
                 for _ in range(max(0, scroll_steps)):
                     page.mouse.wheel(0, scroll_px)
                     page.wait_for_timeout(250)
@@ -375,9 +392,11 @@ def capture_network_har(
             if wait_ms:
                 page.wait_for_timeout(wait_ms)
 
+            metadata["title"] = page.title()
             if write_html and html_path:
                 try:
-                    page.wait_for_function("() => !!document.body?.innerText.trim()", timeout=min(5000, timeout_ms))
+                    if not restricted and wait_ms:
+                        page.wait_for_function("() => !!document.body?.innerText.trim()", timeout=min(5000, timeout_ms))
                 except Exception:
                     # Preserve the raw response so analysis can flag an empty shell.
                     pass
@@ -385,13 +404,21 @@ def capture_network_har(
                 os.makedirs(os.path.dirname(os.path.abspath(html_path)), exist_ok=True)
                 with open(html_path, "w", encoding="utf-8") as f:
                     f.write(html)
+            if save_state_path and not restricted and status is not None and status < 400:
+                import tempfile
+                dest = Path(save_state_path)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as file:
+                    temp_path = Path(file.name)
+                try:
+                    context.storage_state(path=temp_path, indexed_db=True)
+                    temp_path.replace(dest)
+                finally:
+                    temp_path.unlink(missing_ok=True)
         finally:
-            # Closing the context flushes the complete buffered HAR to disk.
-            try:
-                context.close()
-            finally:
-                browser.close()
+            context.close()
 
+    Path(har_path).with_suffix(".profile.json").write_text(json.dumps(metadata, indent=2))
     entries, types = _summarize_har(har_path)
     try:
         txt_path = har_to_txt(har_path)
@@ -404,4 +431,5 @@ def capture_network_har(
         "txt_path": txt_path,
         "entries": entries,
         "types": types,
+        "profile": metadata,
     }

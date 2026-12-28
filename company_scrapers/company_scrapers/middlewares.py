@@ -107,7 +107,9 @@ from scrapy.exceptions import IgnoreRequest
 from scrapy.http import HtmlResponse
 
 from .browserless import browser_fetch
-from .pydoll_fallback import pydoll_fetch
+from twisted.internet.threads import deferToThread
+
+from .pydoll_fallback import check_pydoll_browser, pydoll_fetch
 from .challenges import (
     ChallengeDetected,
     is_age_verification_response,
@@ -216,6 +218,7 @@ class CloudflareSessionMiddleware:
         self.browserless_solve_type = browserless_solve_type
         self.browserless_solve_timeout_ms = browserless_solve_timeout_ms
         self.browserless_wait_timeout = browserless_wait_timeout
+        self.pydoll_headless = None
         self.pydoll_enabled = bool(pydoll_enabled)
         self.pydoll_timeout_seconds = pydoll_timeout_seconds
         self.pydoll_wait_seconds = pydoll_wait_seconds
@@ -342,7 +345,21 @@ class CloudflareSessionMiddleware:
                 for domain, country in domain_map.items()
                 if domain and country
             }
+        instance.pydoll_headless = crawler.settings.getbool("PYDOLL_HEADLESS", default=False)
+        if instance.pydoll_enabled:
+            crawler.signals.connect(instance._check_pydoll, signal=signals.spider_opened)
         return instance
+
+    def _check_pydoll(self, spider):
+        return deferToThread(self._probe_pydoll)
+
+    def _probe_pydoll(self):
+        try:
+            check_pydoll_browser(self.pydoll_headless)
+        except Exception as exc:
+            self.pydoll_enabled = False
+            logger.warning("Pydoll disabled for this crawl: %s", exc)
+        self.stats.set_value("pydoll/browser_ready", self.pydoll_enabled)
 
     def _after_challenge(self, host: str) -> None:
         """Update circuit-breaker state after a challenge was recorded."""
@@ -545,6 +562,8 @@ class CloudflareSessionMiddleware:
                 result = pydoll_fetch(
                     request.url,
                     proxy=proxy,
+                    headless=self.pydoll_headless,
+                    session=self.session_manager.get_valid(host),
                     timeout_seconds=self.pydoll_timeout_seconds,
                     wait_seconds=self.pydoll_wait_seconds,
                     har_path=har_path,

@@ -145,6 +145,15 @@ class MiddlewareTests(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
+    def test_pydoll_startup_failure_leaves_http_available(self):
+        self.mw.pydoll_enabled = True
+        with patch("company_scrapers.middlewares.check_pydoll_browser",
+                   side_effect=RuntimeError("browser unavailable")):
+            self.mw._probe_pydoll()
+        self.assertFalse(self.mw.pydoll_enabled)
+        self.stats.set_value.assert_called_with("pydoll/browser_ready", False)
+        self.assertIsNone(self.mw.process_request(Request("https://example.test/")))
+
     def test_proxy_applied_without_session(self):
         req = Request("https://brand-new.test/")
         self.assertIsNone(self.mw.process_request(req))

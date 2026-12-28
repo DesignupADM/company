@@ -72,4 +72,4 @@ class ChallengeTests(unittest.TestCase):
             ),
         ):
             self.assertIs(self.middleware.process_response(self.request, response), response)
-        self.middleware.stats.inc_value.assert_not_called()
+        self.middleware.stats.inc_value.assert_called_once_with("capture/http/rate_limited")

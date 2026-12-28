@@ -63,6 +63,7 @@ CONCURRENT_REQUESTS_PER_DOMAIN = 2
 DOWNLOAD_DELAY = 1.5
 
 # Retry policy (Cloudflare challenges are handled separately by the middleware)
+DOWNLOADER = "company_scrapers.rate_limits.HostCooldownDownloader"
 RETRY_TIMES = 2
 RETRY_HTTP_CODES = [429, 500, 502, 503, 504]
 
@@ -167,10 +168,9 @@ HAR_CAPTURE_SAMPLE_RATE = 1.0  # 0.0-1.0 fraction of eligible responses to captu
 # ---------- Cloudflare Session Middleware ----------
 # Order matters: CloudflareSessionMiddleware must run after
 # any proxy/middleware that sets request.meta["proxy"]
-# Note: ChallengeMiddleware is intentionally not registered here — the
-# CloudflareSessionMiddleware handles challenge detection itself, and running
-# both caused double `challenge/blocked` counting / conflicting retries.
 DOWNLOADER_MIDDLEWARES = {
+    # Inspect decompressed documents before session recovery or HTTP retries.
+    "company_scrapers.challenges.ChallengeMiddleware": 585,
     # Must run before HttpCompressionMiddleware (590) in request order so it
     # sees the decompressed response body during process_response.
     "company_scrapers.middlewares.CloudflareSessionMiddleware": 580,

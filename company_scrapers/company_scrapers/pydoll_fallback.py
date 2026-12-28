@@ -1,16 +1,7 @@
-"""Pydoll stealth-browser fallback.
-
-Runs a real local Chromium browser over Chrome DevTools Protocol through
-Pydoll (no WebDriver/automation flags) with a supplied proxy and returns the
-rendered HTML. Intended as the final fallback after shared/residential proxy
-retries and Browserless fail.
-
-This uses the existing Playwright Chromium binary when no Chrome/Chromium is
-installed system-wide. Headful mode is used by default because anti-bot
-systems score headless browsers lower; when no DISPLAY is available an Xvfb
-virtual display is started automatically.
-"""
+"""Render pages and capture browser network activity using local Chromium."""
 from __future__ import annotations
+
+from contextlib import nullcontext
 
 import glob
 import logging
@@ -125,7 +116,7 @@ def pydoll_fetch(
     wait_seconds: float = 2.0,
     headless: Optional[bool] = None,
     binary_location: Optional[str] = None,
-    solve_turnstile: bool = True,
+    session: Optional[dict] = None,
     har_path: Optional[str] = None,
     html_path: Optional[str] = None,
 ) -> Dict[str, Any]:
@@ -138,101 +129,61 @@ def pydoll_fetch(
     Returns ``{"html", "title", "url", "blocked", "proxy_used",
     "network_har"?}``. Raises on browser startup/navigation errors.
     """
-    try:
-        from pydoll.browser.options import ChromiumOptions
-        from pydoll.sync import Chrome
-    except ImportError as exc:  # pragma: no cover - dependency guard
-        raise RuntimeError("pydoll-python is not installed") from exc
+    from tempfile import TemporaryDirectory
+    from .network_har import capture_network_har
 
     if headless is None:
-        headless = (os.environ.get("PYDOLL_HEADLESS", "0").strip().lower()
-                    in {"1", "true", "yes"})
-    display_state = None
-    started = time.time()
-    capture = None
+        headless = os.environ.get("PYDOLL_HEADLESS", "0").lower() in {"1", "true", "yes"}
+    started = time.monotonic()
+    display_state = None if headless else _start_xvfb_if_needed()
     try:
-        if not headless:
-            display_state = _start_xvfb_if_needed()
-        options = ChromiumOptions()
-        options.binary_location = binary_location or _find_chrome_binary()
-        options.headless = bool(headless)
-        for arg in ("--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"):
-            try:
-                options.add_argument(arg)
-            except Exception:  # noqa: BLE001 - argument may already exist
-                pass
-        if proxy:
-            options.add_argument(f"--proxy-server={proxy}")
-        options.webrtc_leak_protection = True
-        options.start_timeout = 30
-        try:
-            options.set_accept_languages("en-US,en;q=0.9")
-        except Exception:  # noqa: BLE001
-            pass
-
-        with Chrome(options=options) as browser:
-            tab = browser.start()
-            if har_path:
-                with tab.request.record() as capture:
-                    if solve_turnstile and hasattr(tab, "expect_cloudflare_turnstile"):
-                        with tab.expect_cloudflare_turnstile(time_to_wait_captcha=3):
-                            tab.go_to(url, timeout=int(timeout_seconds))
-                    else:
-                        tab.go_to(url, timeout=int(timeout_seconds))
-                    if wait_seconds and wait_seconds > 0:
-                        time.sleep(wait_seconds)
-            else:
-                if solve_turnstile and hasattr(tab, "expect_cloudflare_turnstile"):
-                    with tab.expect_cloudflare_turnstile(time_to_wait_captcha=3):
-                        tab.go_to(url, timeout=int(timeout_seconds))
-                else:
-                    tab.go_to(url, timeout=int(timeout_seconds))
-                if wait_seconds and wait_seconds > 0:
-                    time.sleep(wait_seconds)
-            title = str(tab.title() or "")
-            html = str(tab.page_source() or "")
-            final_url = str(tab.current_url() or url)
-        block_reason = _block_reason(html, title)
-        if not html and not block_reason:
-            block_reason = "empty_html"
-        blocked = bool(block_reason)
-        result: Dict[str, Any] = {
-            "html": html,
-            "title": title,
-            "url": final_url,
-            "blocked": blocked,
-            "block_reason": block_reason or None,
-            "proxy_used": bool(proxy),
-            "elapsed_seconds": round(time.time() - started, 2),
-        }
-        if html_path and not blocked:
-            try:
-                dest = Path(html_path)
+        with TemporaryDirectory() as work:
+            har = str(Path(work) / "capture.har")
+            html = Path(work) / "capture.html"
+            capture = capture_network_har(
+                url, har, str(html), proxy_url=proxy, headless=headless, backend="pydoll",
+                wait_ms=int(wait_seconds * 1000), timeout_ms=timeout_seconds * 1000,
+                scroll=False, session=session, binary_location=binary_location,
+            )
+            profile = capture["profile"]
+            content = html.read_text()
+            reason = _block_reason(content, profile["title"])
+            if profile["restricted"]:
+                reason = reason or "access_restricted"
+            if not content:
+                reason = reason or "empty_html"
+            result = {
+                "html": content, "title": profile["title"], "url": profile["final_url"],
+                "blocked": bool(reason), "block_reason": reason or None,
+                "proxy_used": bool(proxy), "profile": profile,
+                "elapsed_seconds": round(time.monotonic() - started, 2),
+            }
+            if html_path and not reason:
+                Path(html_path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(html, html_path)
+            if har_path and not reason:
+                dest = Path(har_path)
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_text(html, encoding="utf-8")
-            except OSError as exc:
-                logger.warning("Could not write Pydoll HTML %s (%s)", html_path, type(exc).__name__)
-        if har_path and capture is not None and not blocked:
-            try:
-                har_dest = Path(har_path)
-                har_dest.parent.mkdir(parents=True, exist_ok=True)
-                capture.save(str(har_dest))
-                entries = len(getattr(capture, "entries", []) or [])
-                txt_path = None
-                try:
-                    from company_scrapers.network_har import har_to_txt
-
-                    txt_path = har_to_txt(str(har_dest))
-                except Exception as exc:  # noqa: BLE001
-                    logger.warning("Could not write Pydoll HAR summary (%s)", type(exc).__name__)
+                shutil.copyfile(har, dest)
+                shutil.copyfile(Path(har).with_suffix(".profile.json"), dest.with_suffix(".profile.json"))
+                txt = None
+                if capture["txt_path"]:
+                    txt = str(dest.with_suffix(".txt"))
+                    shutil.copyfile(capture["txt_path"], txt)
                 result["network_har"] = {
-                    "har_path": str(har_dest),
-                    "html_path": str(html_path) if html_path else None,
-                    "txt_path": txt_path,
-                    "entries": entries,
+                    "har_path": har_path, "html_path": html_path,
+                    "entries": capture["entries"], "txt_path": txt,
                 }
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("Could not save Pydoll HAR %s (%s)", har_path, type(exc).__name__)
-        return result
+            return result
     finally:
         _stop_xvfb(display_state)
+
+
+def check_pydoll_browser(headless: bool) -> None:
+    """Verify local navigation and JS execution without contacting a remote site."""
+    result = pydoll_fetch(
+        "data:text/html,<title>starting</title><script>document.title='ready'</script>",
+        headless=headless, wait_seconds=0, timeout_seconds=5,
+    )
+    if result["title"] != "ready":
+        raise RuntimeError("Pydoll did not render the local readiness page")

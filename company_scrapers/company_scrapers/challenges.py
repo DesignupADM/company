@@ -215,14 +215,30 @@ class ChallengeMiddleware:
         self.stats = stats
 
     def process_response(self, request, response):
-        if not self.is_challenge(response):
+        if response.headers.get("cf-mitigated", b"").lower() == b"challenge":
+            outcome = "cloudflare_challenge"
+        elif is_cloudflare_block_response(response):
+            outcome = "cloudflare_denied"
+        elif is_geo_block_response(response):
+            outcome = "site_restriction"
+        elif is_challenge_response(response):
+            outcome = "verification_required"
+        elif response.status == 403:
+            outcome = "access_denied"
+        elif response.status == 429:
+            outcome = "rate_limited"
+        elif response.status >= 500:
+            outcome = "server_error"
+        else:
             return response
 
-        self.stats.inc_value("challenge/blocked")
         host = urlsplit(request.url).hostname
-        logger.warning("Verification required on %s (HTTP %s)", host, response.status)
-        raise ChallengeDetected(f"Verification required on {host}")
-
-    @staticmethod
-    def is_challenge(response):
-        return is_challenge_response(response)
+        ray = response.headers.get("cf-ray", b"").decode("ascii", "replace")
+        self.stats.inc_value(f"capture/http/{outcome}")
+        logger.warning("capture host=%s stage=http outcome=%s status=%s ray=%r latency_s=%s",
+                       host, outcome, response.status, ray[:80],
+                       request.meta.get("download_latency"))
+        if outcome in {"rate_limited", "server_error"}:
+            return response
+        # IgnoreRequest ends the download before session recovery sees the page.
+        raise ChallengeDetected(f"{outcome} on {host}")

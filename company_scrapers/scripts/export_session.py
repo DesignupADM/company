@@ -172,9 +172,6 @@ def main():
             browser = p.chromium.connect_over_cdp(cdp_url)
             try:
                 context = browser.new_context(
-                    user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                               "AppleWebKit/537.36 (KHTML, like Gecko) "
-                               "Chrome/124.0.0.0 Safari/537.36",
                     viewport={"width": 1920, "height": 1080},
                 )
             except Exception:
@@ -190,9 +187,6 @@ def main():
                 headless=args.headless,
             )
             context = browser.new_context(
-                user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                           "AppleWebKit/537.36 (KHTML, like Gecko) "
-                           "Chrome/124.0.0.0 Safari/537.36",
                 viewport={"width": 1920, "height": 1080},
             )
 
@@ -224,7 +218,7 @@ def main():
             input(">>> After solving the Cloudflare challenge, press ENTER in this terminal... <<<\n")
 
         # Capture state after the challenge is resolved
-        storage_state = context.storage_state()
+        storage_state = context.storage_state(indexed_db=True)
         ua = page.evaluate("() => navigator.userAgent")
         viewport = page.viewport_size or {}
         locale = page.evaluate("() => navigator.language")
@@ -243,10 +237,20 @@ def main():
             platform=platform,
         )
 
+        session_dict["storage_state"] = storage_state
+
         safe_domain = _normalize_domain(args.domain)
         out_path = os.path.join(args.output_dir, f"{safe_domain}.json")
-        with open(out_path, "w", encoding="utf-8") as f:
-            json.dump(session_dict, f, indent=2)
+        import tempfile
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=args.output_dir, delete=False) as f:
+            temp_path = f.name
+        try:
+            with open(temp_path, "w", encoding="utf-8") as f:
+                json.dump(session_dict, f, indent=2)
+            os.replace(temp_path, out_path)
+        finally:
+            if os.path.exists(temp_path):
+                os.unlink(temp_path)
 
         print(f"\nSession exported to: {out_path}")
         print(f"   cf_clearance present: {'cf_clearance' in session_dict.get('cookies', {})}")

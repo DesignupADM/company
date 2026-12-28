@@ -45,6 +45,9 @@ def load_session(session_path: str, url: str):
 
 def main():
     parser = argparse.ArgumentParser(description="Capture full-page network HAR via Playwright")
+    parser.add_argument("--backend", choices=["pydoll", "playwright"], default="playwright")
+    parser.add_argument("--storage-state", help="Read a saved baseline storage state")
+    parser.add_argument("--save-storage-state", help="Save private storage state after a successful capture")
     parser.add_argument("--url", required=True, help="Page URL to load")
     parser.add_argument("--har-output", default=None, help="Output .har file path")
     parser.add_argument("--html-output", default=None, help="Optional rendered HTML output path")
@@ -81,7 +84,8 @@ def main():
     print(f"HTML:   {html_out}")
 
     result = capture_network_har(
-        url=args.url,
+        url=args.url, backend=args.backend, state_path=args.storage_state,
+        save_state_path=args.save_storage_state,
         har_path=har_out,
         html_path=html_out,
         proxy_url=proxy_url,

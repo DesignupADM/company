@@ -19,6 +19,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from scrapy import signals
+from twisted.internet.threads import deferToThread
 
 from company_scrapers.challenges import is_challenge_response
 from company_scrapers.network_har import capture_network_har, normalize_domain
@@ -53,6 +54,8 @@ class NetworkHarExtension:
 
         os.makedirs(self.har_dir, exist_ok=True)
 
+        self.browser_ready = False
+        crawler.signals.connect(self._check_browser, signal=signals.spider_opened)
         crawler.signals.connect(self._response_received, signal=signals.response_received)
         crawler.signals.connect(self._spider_closed, signal=signals.spider_closed)
         crawler.signals.connect(self._engine_stopped, signal=signals.engine_stopped)
@@ -62,6 +65,26 @@ class NetworkHarExtension:
         if not crawler.settings.getbool("NETWORK_HAR_ENABLED", default=True):
             return None
         return cls(crawler)
+
+    def _check_browser(self, spider):
+        return deferToThread(self._probe_browser)
+
+    def _probe_browser(self):
+        try:
+            from playwright.sync_api import sync_playwright
+
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=self.headless, timeout=10000)
+                try:
+                    page = browser.new_page()
+                    page.set_content("<main>capture-ready</main>", timeout=5000)
+                    self.browser_ready = page.locator("main").inner_text(timeout=5000) == "capture-ready"
+                finally:
+                    browser.close()
+        except Exception as exc:
+            self.browser_ready = False
+            logger.warning("Local Chromium unavailable for HAR capture: %s", exc)
+        self.stats.set_value("network_har/browser_ready", self.browser_ready)
 
     def _proxy_for(self, session, host: str = ""):
         if session and session.get("proxy"):
@@ -100,6 +123,8 @@ class NetworkHarExtension:
         return f"{domain_key}__{label}_{path_slug}_{digest}"
 
     def _response_received(self, response, request=None, spider=None):
+        if not self.browser_ready or response.status >= 400:
+            return
         url = getattr(response, "url", None) or (request.url if request else None)
         if not url:
             return
@@ -251,24 +276,10 @@ class NetworkHarExtension:
                         wait_ms=self.wait_ms,
                         scroll=self.scroll,
                     )
-                if self._html_looks_challenged(result.get("html_path") or html_path):
-                    logger.warning(
-                        "Playwright network HAR for %s hit a Cloudflare challenge; retrying with Pydoll",
-                        host,
-                    )
-                    pydoll_result = self._pydoll_capture(
-                        host, url, har_path, html_path, session=session
-                    )
-                    if pydoll_result:
-                        self.stats.inc_value("network_har/pydoll_captured")
-                        logger.info(
-                            "Pydoll network HAR captured for %s: %d requests -> %s",
-                            host,
-                            (pydoll_result.get("network_har") or {}).get("entries", 0),
-                            har_path,
-                        )
-                        return
-                    self.stats.inc_value("network_har/pydoll_failed")
+                if result.get("profile", {}).get("restricted") or self._html_looks_challenged(result.get("html_path") or html_path):
+                    self.stats.inc_value("network_har/restricted")
+                    logger.warning("Browser capture restricted on %s", host)
+                    return
                 logger.info(
                     "Full network HAR captured for %s (%s): %d requests -> %s (summary: %s)",
                     host,
