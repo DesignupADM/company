@@ -15,34 +15,34 @@ AI model.
 
 ## Direction and design principles
 
-1. **Per-company isolation** — every domain gets its own
+1. **Per-company isolation** - every domain gets its own
    `data/<domain>/raw/` and `data/<domain>/analysis/` tree. Captures, outputs
    and history stay together and can be re-analyzed independently.
-2. **Raw evidence vs derived results** — HTML, HAR, TXT summaries and DNS/TLS
+2. **Raw evidence vs derived results** - HTML, HAR, TXT summaries and DNS/TLS
    metadata stay under `raw/`. Only derived JSON and the final AI profile are
    written under `analysis/`.
-3. **Deterministic first** — iGaming stack matching (L1–L3) is rule-based,
+3. **Deterministic first** - iGaming stack matching (L1–L3) is rule-based,
    offline and AI-free. Same input and registry produce the same result.
-4. **Conservative evidence states** — observations are classified as
+4. **Conservative evidence states** - observations are classified as
    `asset_delivered`, `asset_revalidated`, `endpoint_observed`,
    `redirect_followed`, `reference_only`, `untyped_response`,
    `catalogue_pair`, `supplier_label`, `filter_label`, `title_hint` or
    `attribution_text`. No finding is treated as a confirmed commercial
    partnership; all observations are flagged for review.
-5. **AI sees derived data only** — DeepSeek receives a projected, bounded digest
+5. **AI sees derived data only** - DeepSeek receives a projected, bounded digest
    of analyzer output. Raw HTML/HAR, headers, cookies, request bodies, secrets
    and noisy signal blobs are excluded.
-6. **Failures are explicit** — challenge/geo-restricted captures become
+6. **Failures are explicit** - challenge/geo-restricted captures become
    `incomplete` / `access_restricted`; failed/aborted requests (`-1`, 4xx/5xx)
    and excluded rules are reported with fixed reason codes rather than hidden.
-7. **Extensible detection registry** — rules live in JSON and support host
+7. **Extensible detection registry** - rules live in JSON and support host
    assets, path/endpoint regexes with host/method constraints, bundle and
    first-party API paths, inline JS, markup, credits, studio labels and game
    title hints. The human-readable CSV is generated from the same JSON.
 
 ## Architecture
 
-### 1. Scrapy collection — `company_scrapers/`
+### 1. Scrapy collection - `company_scrapers/`
 
 - Persistent **`company`** spider in
   `company_scrapers/company_scrapers/spiders/company.py`.
@@ -70,7 +70,7 @@ AI model.
   - `scripts/har_to_txt.py` converts both standard HAR logs and single-entry
     HarCapture HARs to request-summary `.txt` files.
 
-### 2. Infrastructure collection — `Intelligence/runners/infra_runner.py`
+### 2. Infrastructure collection - `Intelligence/runners/infra_runner.py`
 
 Collects public metadata only:
 
@@ -83,15 +83,15 @@ The `dns_infra` analyzer summarizes mail providers (e.g. Microsoft 365),
 nameserver/DNS providers, IP addresses, SPF/DMARC and TLS posture. Collection
 errors are isolated so the rest of the pipeline still runs.
 
-### 2b. External company research (Exa) — `Intelligence/runners/exa_runner.py`
+### 2b. External company research (Exa) - `Intelligence/runners/exa_runner.py`
 
 Runs four focused Exa Deep Search directions around the company name and
 domain using structured output schemas and field-level grounding:
 
-- **management** — founders, executives, board members, owners and key managers
-- **funding** — funding rounds, investors, ownership and financial disclosures
-- **licenses** — gambling/gaming/financial licenses, registrations and regulators
-- **company_profile** — legal entity, registration, HQ, brands, markets and news
+- **management** - founders, executives, board members, owners and key managers
+- **funding** - funding rounds, investors, ownership and financial disclosures
+- **licenses** - gambling/gaming/financial licenses, registrations and regulators
+- **company_profile** - legal entity, registration, HQ, brands, markets and news
 
 A selective fifth direction, **technology_and_supplier_relationships**, can be
 run by itself when the enrichment planner identifies PAM/sportsbook, CRM,
@@ -111,7 +111,7 @@ The `exa_research` analyzer converts the artifact into cited external claims
 stay under `raw/` and are excluded from derived analysis and the AI digest.
 See `Intelligence/EXA_RESEARCH.md`.
 
-### 3. Deterministic analyzers — `Intelligence/analyzers/`
+### 3. Deterministic analyzers - `Intelligence/analyzers/`
 
 | Analyzer | Output |
 |---|---|
@@ -139,7 +139,7 @@ with **309 rules / 159 providers** (hash `f6229f6fd2cd7dbb`; includes 2 generic 
 `Intelligence/IGAMING_ANALYSIS.md` and `Promofy-Stack-Kit/` for evidence
 semantics.
 
-### 4. DeepSeek company profile — `Intelligence/ai_summary.py`
+### 4. DeepSeek company profile - `Intelligence/ai_summary.py`
 
 - Sends only a projected digest of the final derived report (company/domain,
   SEO summary, detected technologies, DNS/TLS summary, sanitized network
@@ -152,11 +152,11 @@ semantics.
 - Default model: `deepseek-chat`; optional `DEEPSEEK_MODEL` /
   `DEEPSEEK_API_BASE`.
 - Writes:
-  - `analysis/company_intelligence.txt` — structured plain-text profile with
+  - `analysis/company_intelligence.txt` - structured plain-text profile with
     sections: Company Snapshot, Website and SEO, Technology Stack, iGaming Stack
     Evidence, External Research (Exa), Infrastructure, Evidence Gaps and
     Limitations, Review Next Actions.
-  - `analysis/ai_analysis.json` — provider/model/status/usage/input digest.
+  - `analysis/ai_analysis.json` - provider/model/status/usage/input digest.
 - If `DEEPSEEK_API_KEY` is missing, the pipeline completes and records
   `status: "skipped"`, `reason: "missing_api_key"`; it does not fail.
 
@@ -280,7 +280,7 @@ HTML/HAR captures, headers, cookies and secrets stay local.
 
 1. Run `supabase/schema.sql` once in the Supabase SQL editor (creates tables,
    indexes, update triggers and RLS policies).
-2. Run the pipeline normally — the CLI now saves reports automatically when
+2. Run the pipeline normally - the CLI now saves reports automatically when
    Supabase credentials are configured; pass `--no-supabase` to disable it.
    Batch runs accept the same `--no-supabase` flag.
 3. Sync existing local reports:
@@ -740,8 +740,8 @@ ignored during parsing are all preserved. It also reads the Identified
 Unlicensed URLs page, land-based licensees and the Logo Certificate Program page
 as supplemental official evidence (land-based facility websites are not treated
 as certified interactive domains). Every WordPress post is fetched from the
-public REST API—not only Interactive Gaming category posts, because some permit
-notices are miscategorised—and notices preserve full text, dates, links, PDF
+public REST API-not only Interactive Gaming category posts, because some permit
+notices are miscategorised-and notices preserve full text, dates, links, PDF
 links and classified permit actions with effective dates. Notices are matched
 conservatively by exact holder/facility name or certified domain; conflicts with
 the stale register page (for example voluntary suspensions still listed, or a
